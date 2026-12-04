@@ -46,17 +46,22 @@ interface Plan {
 }
 
 interface Delivery {
+  readonly sent: number;
+  readonly unchanged: number;
+  readonly fullSync: boolean;
   readonly updated: number;
   readonly failed: readonly FailedUpdate[];
   readonly attempts: number;
 }
 
-const NOTHING_SENT: Delivery = { updated: 0, failed: [], attempts: 0 };
+const NOTHING_SENT: Delivery = { sent: 0, unchanged: 0, fullSync: false, updated: 0, failed: [], attempts: 0 };
 
 export class StockSyncService {
   readonly #deps: StockSyncDeps;
   readonly #options: StockSyncOptions;
   readonly #log = Logger.get();
+  readonly #inWb = new Map<number, number>();
+  #lastFullSyncAt: number | null = null;
 
   constructor(deps: StockSyncDeps, options: StockSyncOptions) {
     this.#deps = deps;
@@ -71,7 +76,7 @@ export class StockSyncService {
       const snapshot = await this.#deps.files.read();
       source = this.#sourceState(snapshot);
       const plan = await this.#plan(snapshot, source);
-      const delivery = this.#options.dryRun === true ? NOTHING_SENT : await this.#deliverUntilClean(plan.updates);
+      const delivery = await this.#deliverChanges(plan.updates);
       report = this.#report(startedAt, source, plan, delivery, plan.skipReason);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -83,7 +88,9 @@ export class StockSyncService {
       status: report.status,
       mode: report.mode,
       rows: report.rows,
+      fullSync: report.fullSync,
       sent: report.sent,
+      unchanged: report.unchanged,
       updated: report.updated,
       attempts: report.attempts,
       failed: report.failed.length,
@@ -107,19 +114,47 @@ export class StockSyncService {
     return { mode: "file", rows: parsed.rows, updates: resolved.updates, issues, skipReason: null };
   }
 
-  async #deliverUntilClean(updates: readonly StockUpdate[]): Promise<Delivery> {
-    let failed = await this.#deliver(updates);
+  async #deliverChanges(updates: readonly StockUpdate[]): Promise<Delivery> {
+    const startedAt = this.#deps.clock.now();
+    const fullSync = this.#lastFullSyncAt === null || startedAt - this.#lastFullSyncAt >= this.#options.fullSyncIntervalMs;
+    const changed = fullSync ? updates : updates.filter((update) => this.#inWb.get(update.chrtId) !== update.amount);
+    const unchanged = updates.length - changed.length;
+    if (this.#options.dryRun === true) return { ...NOTHING_SENT, sent: changed.length, unchanged, fullSync };
+    if (changed.length === 0) return { ...NOTHING_SENT, unchanged };
+
+    let sending = changed;
+    let failed = await this.#deliver(sending);
     let attempts = 1;
     while (failed.length > 0 && attempts <= this.#options.resendAttempts) {
       this.#log.warn("sync.resend_file", { attempt: attempts, failed: failed.length, delayMs: this.#options.resendDelayMs });
       await this.#deps.clock.sleep(this.#options.resendDelayMs);
-      failed = await this.#deliver(updates);
+      sending = updates;
+      failed = await this.#deliver(sending);
       attempts++;
     }
-    return { updated: updates.length - failed.length, failed, attempts };
+    const sentWholeFile = sending.length === updates.length;
+    if (sentWholeFile) this.#lastFullSyncAt = startedAt;
+    return {
+      sent: sending.length,
+      unchanged: updates.length - sending.length,
+      fullSync: sentWholeFile,
+      updated: sending.length - failed.length,
+      failed,
+      attempts,
+    };
   }
 
   async #deliver(updates: readonly StockUpdate[]): Promise<FailedUpdate[]> {
+    const failed = await this.#sendInParallel(updates);
+    const failedIds = new Set(failed.map((item) => item.chrtId));
+    for (const update of updates) {
+      if (failedIds.has(update.chrtId)) this.#inWb.delete(update.chrtId);
+      else this.#inWb.set(update.chrtId, update.amount);
+    }
+    return failed;
+  }
+
+  async #sendInParallel(updates: readonly StockUpdate[]): Promise<FailedUpdate[]> {
     const batches: (readonly StockUpdate[])[] = [];
     for (let offset = 0; offset < updates.length; offset += this.#options.batchSize) {
       batches.push(updates.slice(offset, offset + this.#options.batchSize));
@@ -188,7 +223,9 @@ export class StockSyncService {
       warehouseId: this.#options.warehouseId,
       source,
       rows: plan.rows,
-      sent: plan.updates.length,
+      sent: delivery.sent,
+      unchanged: delivery.unchanged,
+      fullSync: delivery.fullSync,
       updated: delivery.updated,
       attempts: delivery.attempts,
       failed: delivery.failed,
@@ -208,7 +245,7 @@ function emptyPlan(mode: SyncMode): Plan {
 
 function statusOf(plan: Plan, delivery: Delivery): SyncStatus {
   if (plan.mode === "none") return "skipped";
-  if (plan.updates.length > 0 && delivery.updated === 0) return "failed";
+  if (delivery.sent > 0 && delivery.updated === 0) return "failed";
   if (delivery.failed.length > 0 || plan.issues.length > 0 || plan.mode === "fallback") return "partial";
   return "ok";
 }

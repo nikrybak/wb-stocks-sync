@@ -27,6 +27,7 @@ export interface SyncConfig {
   readonly resendAttempts: number;
   readonly resendDelayMs: number;
   readonly watchFile: boolean;
+  readonly fullSyncIntervalMs: number;
 }
 
 export interface AppConfig {
@@ -145,6 +146,7 @@ export function loadConfig(env: Env): AppConfig {
       resendAttempts: read.int("RESEND_ATTEMPTS", 3, 0, 100),
       resendDelayMs: read.int("RESEND_DELAY_MS", 5 * SECOND, 0),
       watchFile: read.oneOf("WATCH_FILE", ["true", "false"], "true") === "true",
+      fullSyncIntervalMs: read.int("FULL_SYNC_INTERVAL_MS", 10 * MINUTE, 0),
     },
     statusPort: read.int("STATUS_PORT", 8080, 0, 65535),
     dataDir: read.text("DATA_DIR", "./data"),

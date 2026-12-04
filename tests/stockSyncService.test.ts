@@ -24,6 +24,7 @@ const sync: SyncConfig = {
   resendAttempts: 0,
   resendDelayMs: 5000,
   watchFile: false,
+  fullSyncIntervalMs: 10 * MINUTE,
 };
 
 const cards = [card(1, [[10, ["1000001"]], [11, ["1000002"]]]), card(2, [[20, ["1000003"]], [21, ["1000004", "1000005"]]])];
@@ -55,7 +56,7 @@ function setup(content: string | null, options: Partial<StockSyncOptions> = {}, 
     { files, catalog: new CatalogService({ listAllCards }, MINUTE, clock), writer, reports, clock },
     { ...sync, warehouseId: 100002, batchSize: 1000, ...options },
   );
-  return { service, writer, reports };
+  return { service, writer, reports, clock, files };
 }
 
 const FILE = "баркод;остаток\n1000001;5\n1000002;0\n1000003;7\n1000004;1\n1000005;2\n1000009;9\n1000006;-1\n";
@@ -224,6 +225,56 @@ describe("StockSyncService", () => {
     const report = await service.run();
     assert.equal(peak, 3);
     assert.equal(report.updated, 4);
+  });
+
+  it("sends only sizes whose amount changed since the last pass", async () => {
+    const { service, writer, clock, files } = setup("1000001;1\n1000003;3");
+    const first = await service.run();
+    assert.equal(first.fullSync, true);
+    files.snapshot = { content: "1000001;1\n1000003;4", modifiedAt: new Date(NOW) };
+    clock.current += MINUTE;
+    const second = await service.run();
+    clock.current += MINUTE;
+    const third = await service.run();
+    assert.deepEqual(writer.calls.map((call) => call.updates.map(({ chrtId, amount }) => [chrtId, amount])), [
+      [
+        [10, 1],
+        [20, 3],
+      ],
+      [[20, 4]],
+    ]);
+    assert.deepEqual([second.sent, second.unchanged, second.updated, second.fullSync, second.status], [1, 1, 1, false, "ok"]);
+    assert.deepEqual([third.sent, third.unchanged, third.updated, third.status], [0, 2, 0, "ok"]);
+  });
+
+  it("sends the whole file again once the full sync interval passes", async () => {
+    const { service, writer, clock } = setup("1000001;1\n1000003;3");
+    await service.run();
+    clock.current += 10 * MINUTE;
+    const report = await service.run();
+    assert.equal(writer.calls.length, 2);
+    assert.equal(report.fullSync, true);
+    assert.equal(report.sent, 2);
+  });
+
+  it("sends items WB rejected again on the next pass", async () => {
+    const writer = new RecordingWriter([{ chrtId: 20, code: "E", message: "" }]);
+    const { service, clock } = setup("1000001;1\n1000003;3", {}, writer);
+    await service.run();
+    clock.current += MINUTE;
+    await service.run();
+    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [[10, 20], [10], [20]]);
+  });
+
+  it("resends the whole file when the changed part fails", async () => {
+    const writer = new RecordingWriter([], new WbApiError(503, null), []);
+    const { service, clock, files } = setup("1000001;1\n1000003;3", { resendAttempts: 1 }, writer);
+    await service.run();
+    files.snapshot = { content: "1000001;1\n1000003;4", modifiedAt: new Date(NOW) };
+    clock.current += MINUTE;
+    const report = await service.run();
+    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [[10, 20], [20], [10, 20]]);
+    assert.deepEqual([report.sent, report.unchanged, report.updated, report.attempts, report.fullSync], [2, 0, 2, 2, true]);
   });
 
   it("plans without sending in dry run", async () => {

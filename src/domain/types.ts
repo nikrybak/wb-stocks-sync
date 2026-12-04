@@ -62,6 +62,8 @@ export interface SyncReport {
   readonly source: SourceState;
   readonly rows: number;
   readonly sent: number;
+  readonly unchanged: number;
+  readonly fullSync: boolean;
   readonly updated: number;
   readonly attempts: number;
   readonly failed: readonly FailedUpdate[];

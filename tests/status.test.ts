@@ -15,6 +15,8 @@ const report: SyncReport = {
   source: { path: "./exchange/stocks.csv", modifiedAt: "2026-12-05T09:59:00.000Z", ageMs: 60_000, missing: false, stale: false },
   rows: 3038,
   sent: 2900,
+  unchanged: 0,
+  fullSync: true,
   updated: 2899,
   attempts: 1,
   failed: [{ chrtId: 7, amount: 3, barcodes: ["111", "222"], code: "NotFound", message: "<b>bad</b>" }],
@@ -27,6 +29,8 @@ describe("renderStatusPage", () => {
     const html = renderStatusPage([report, { ...report, status: "skipped", mode: "none", error: "Stock file not found", failed: [], issues: [] }]);
     assert.match(html, /Обновлено товаров<b>2899 из 2900<\/b>/);
     assert.match(html, /Частично/);
+    assert.match(html, /Без изменений<b>0<\/b>/);
+    assert.match(html, /полная сверка/);
     assert.match(html, /111, 222/);
     assert.match(html, /&lt;b&gt;bad&lt;\/b&gt;/);
     assert.match(html, /Неверный остаток/);

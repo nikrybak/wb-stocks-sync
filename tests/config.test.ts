@@ -25,6 +25,7 @@ describe("loadConfig", () => {
     assert.equal(config.sync.resendAttempts, 3);
     assert.equal(config.sync.resendDelayMs, 5000);
     assert.equal(config.sync.watchFile, true);
+    assert.equal(config.sync.fullSyncIntervalMs, 600_000);
     assert.equal(config.sync.duplicatePolicy, "reject");
     assert.equal(config.sync.sharedSizePolicy, "sum");
     assert.equal(config.sync.stockFilePath, "./exchange/stocks.csv");
