@@ -88,6 +88,28 @@ describe("WbMarketplaceApi", () => {
     assert.deepEqual(wb.requests[0]?.body, { stocks: [{ chrtId: 1, amount: 2 }] });
   });
 
+  it("reads stocks in chunks of 1000 chrtIds", async () => {
+    const ids = Array.from({ length: 1001 }, (_, index) => index + 1);
+    const wb = new FakeWb().on(
+      "POST",
+      "/api/v3/stocks/7",
+      reply(200, { stocks: [{ chrtId: 1, amount: 3 }] }),
+      reply(200, { stocks: [{ chrtId: 1001, amount: 0 }] }),
+    );
+    const amounts = await new WbMarketplaceApi(http(wb)).getStocks(7, ids);
+    assert.deepEqual(
+      [...amounts],
+      [
+        [1, 3],
+        [1001, 0],
+      ],
+    );
+    assert.deepEqual(
+      wb.requests.map((request) => (request.body as { chrtIds: number[] }).chrtIds.length),
+      [1000, 1],
+    );
+  });
+
   it("returns per-item errors from 409", async () => {
     const wb = new FakeWb().on(
       "PUT",

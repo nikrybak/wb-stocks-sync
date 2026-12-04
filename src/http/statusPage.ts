@@ -5,6 +5,7 @@ const ISSUE_LABELS: Readonly<Record<RowIssue["reason"], string>> = {
   malformed_line: "Битая строка",
   invalid_barcode: "Неверный баркод",
   invalid_amount: "Неверный остаток",
+  amount_too_large: "Остаток больше 100000, WB не примет",
   duplicate_conflict: "Баркод повторяется с другим остатком",
   unknown_barcode: "Баркода нет в карточках WB",
   barcode_conflict: "Несколько баркодов одного размера",
@@ -48,10 +49,11 @@ h1{font-size:22px}h2{font-size:17px;margin-top:28px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .card{background:#fff;border:1px solid #e3e3e8;border-radius:10px;padding:12px}
 .card b{display:block;font-size:22px}
-.ok{color:#1a7f37}.partial{color:#9a6700}.failed,.alarm{color:#cf222e}.skipped{color:#6e7781}
+.ok{color:#1a7f37}.partial,.warn{color:#9a6700}.failed,.alarm{color:#cf222e}.skipped{color:#6e7781}
 table{border-collapse:collapse;width:100%;background:#fff}
 td,th{border:1px solid #e3e3e8;padding:6px 8px;text-align:left;vertical-align:top}
 .alarm{border:1px solid #cf222e;background:#fff5f5;border-radius:10px;padding:12px}
+p.warn{border:1px solid #d4a72c;background:#fff8c5;border-radius:10px;padding:12px}
 </style>
 </head>
 <body>
@@ -66,7 +68,8 @@ ${renderHistory(history)}
 }
 
 function renderLast(report: SyncReport): string {
-  const alarm = report.error === null ? "" : `<p class="alarm">${escapeHtml(report.error)}</p>`;
+  const tone = report.status === "ok" ? "warn" : "alarm";
+  const alarm = report.error === null ? "" : `<p class="${tone}">${escapeHtml(report.error)}</p>`;
   const dryRun = report.dryRun
     ? `<p class="alarm">Пробный проход: в WB ничего не отправлено, к отправке ${report.sent}</p>`
     : "";
@@ -76,8 +79,8 @@ ${card("Последний проход", formatTime(report.finishedAt))}
 ${card("Статус", `<span class="${report.status}">${STATUS_LABELS[report.status]}</span>`)}
 ${card("Обновлено товаров", `${report.updated} из ${report.sent}`)}
 ${card("Без изменений", String(report.unchanged))}
-${card("Не прошло", String(report.failed.length))}
-${card("Проблемных строк", String(report.issues.length))}
+${card("Не прошло", count(report.failed.length, "failed"))}
+${card("Проблемных строк", count(report.issues.length, "warn"))}
 ${card("Файл выгрузки", report.source.missing ? "нет файла" : formatTime(report.source.modifiedAt))}
 </div>
 <p>Склад WB: ${report.warehouseId} · режим: ${escapeHtml(report.mode)}${report.fullSync ? " · полная сверка" : ""} · отправок файла: ${report.attempts} · строк в файле: ${report.rows} · файл: ${escapeHtml(report.source.path)}</p>
@@ -118,6 +121,10 @@ function renderHistory(history: readonly SyncReport[]): string {
     )
     .join("");
   return `<table><tr><th>Время</th><th>Статус</th><th>Обновлено</th><th>Не прошло</th><th>Проблемных строк</th><th>Ошибка</th></tr>${rows}</table>`;
+}
+
+function count(value: number, tone: string): string {
+  return value === 0 ? "0" : `<span class="${tone}">${value}</span>`;
 }
 
 function card(title: string, value: string): string {

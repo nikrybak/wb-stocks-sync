@@ -34,7 +34,7 @@ describe("loadConfig", () => {
     assert.equal(config.sync.duplicatePolicy, "reject");
     assert.equal(config.sync.sharedSizePolicy, "sum");
     assert.equal(config.sync.stockFilePath, "./exchange/stocks.csv");
-    assert.equal(config.statusPort, 8080);
+    assert.equal(config.statusPort, 8380);
     assert.equal(config.logLevel, "info");
     assert.equal(config.logRetentionDays, 7);
   });
@@ -86,6 +86,13 @@ describe("loadConfig", () => {
         ]);
         return true;
       },
+    );
+  });
+
+  it("keeps the fallback amount within the WB maximum", () => {
+    assert.throws(
+      () => loadConfig({ ...base, FALLBACK_AMOUNT: "100001" }),
+      /FALLBACK_AMOUNT must be an integer from 0 to 100000/,
     );
   });
 

@@ -107,7 +107,7 @@ describe("StockSyncService", () => {
         [21, 3],
       ],
     );
-    assert.equal(report.status, "partial");
+    assert.equal(report.status, "ok");
     assert.equal(report.mode, "file");
     assert.equal(report.rows, 7);
     assert.equal(report.sent, 4);
@@ -227,7 +227,7 @@ describe("StockSyncService", () => {
       ],
     );
     assert.equal(report.mode, "fallback");
-    assert.equal(report.status, "partial");
+    assert.equal(report.status, "ok");
     assert.equal(report.error, "Stock file not found");
   });
 

@@ -44,6 +44,8 @@ describe("renderStatusPage", () => {
     assert.match(html, /111, 222/);
     assert.match(html, /&lt;b&gt;bad&lt;\/b&gt;/);
     assert.match(html, /Неверный остаток/);
+    assert.match(html, /Не прошло<b><span class="failed">1<\/span><\/b>/);
+    assert.match(html, /Проблемных строк<b><span class="warn">1<\/span><\/b>/);
     assert.match(html, /Stock file not found/);
     assert.doesNotMatch(html, /<b>bad<\/b>/);
   });
@@ -62,6 +64,15 @@ describe("renderStatusPage", () => {
     assert.match(html, /class="alarm">Stock file not found/);
     assert.match(html, /нет файла/);
     assert.match(html, /Не прошло в WB \(0\)<\/h2>\n<p>Нет<\/p>/);
+  });
+
+  it("keeps a delivered fallback pass green and warns about the file", () => {
+    const html = renderStatusPage([
+      { ...report, status: "ok", mode: "fallback", error: "Stock file not found", failed: [], issues: [] },
+    ]);
+    assert.match(html, /class="ok">Успешно/);
+    assert.match(html, /class="warn">Stock file not found/);
+    assert.match(html, /Не прошло<b>0<\/b>/);
   });
 
   it("shows WB blocks, queues and counters per API", () => {
@@ -147,6 +158,34 @@ describe("StatusServer", () => {
   it("answers 404 and 405", async () => {
     assert.equal((await fetch(`${base}/nope`)).status, 404);
     assert.equal((await fetch(`${base}/`, { method: "POST" })).status, 405);
+  });
+
+  it("moves to the next free port when the configured one is busy", async () => {
+    const taken = Number(new URL(base).port);
+    const second = new StatusServer(new MemoryReports());
+    const port = await second.listen(taken, "127.0.0.1");
+    try {
+      assert.ok(port > taken);
+      assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 200);
+    } finally {
+      await second.close();
+    }
+  });
+
+  it("skips ports that browsers refuse to open", async () => {
+    const server = new StatusServer(new MemoryReports());
+    const port = await server.listen(6000, "127.0.0.1");
+    try {
+      assert.ok(port > 6000);
+      assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 200);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("explains a port it cannot use", async () => {
+    const broken = new StatusServer(new MemoryReports());
+    await assert.rejects(broken.listen(8380, "256.0.0.1"), /cannot listen on 256\.0\.0\.1:8380 .*Set STATUS_PORT/);
   });
 
   it("answers 500 when the history cannot be read", async () => {

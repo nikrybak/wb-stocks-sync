@@ -11,6 +11,7 @@
     "start": "node --import ./src/aliases.ts src/main.ts",
     "once": "node --import ./src/aliases.ts src/main.ts --once",
     "dry-run": "node --import ./src/aliases.ts src/main.ts --dry-run",
+    "verify": "node --import ./src/aliases.ts src/main.ts --verify",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./src/aliases.ts --test \"tests/**/*.test.ts\"",
     "coverage": "node --import ./src/aliases.ts --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/main.ts\" --test-coverage-exclude=\"src/aliases.ts\" --test-coverage-lines=90 --test-coverage-branches=85 \"tests/**/*.test.ts\"",

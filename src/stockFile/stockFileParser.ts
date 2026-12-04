@@ -1,5 +1,5 @@
 import type { DuplicatePolicy } from "~/config";
-import type { ParsedStockFile, RowIssue, StockRecord } from "~/domain";
+import { MAX_STOCK_AMOUNT, type ParsedStockFile, type RowIssue, type StockRecord } from "~/domain";
 
 const SEPARATOR = ";";
 const BARCODE = /^\d{6,32}$/;
@@ -24,6 +24,7 @@ export function parseStockFile(content: string, duplicatePolicy: DuplicatePolicy
     if (cells.length !== 2) return void issues.push({ line, barcode, raw, reason: "malformed_line" });
     if (!BARCODE.test(barcode)) return void issues.push({ line, barcode, raw, reason: "invalid_barcode" });
     if (!AMOUNT.test(amount)) return void issues.push({ line, barcode, raw, reason: "invalid_amount" });
+    if (Number(amount) > MAX_STOCK_AMOUNT) return void issues.push({ line, barcode, raw, reason: "amount_too_large" });
 
     const record: StockRecord = { barcode, amount: Number(amount), line };
     const previous = byBarcode.get(barcode);

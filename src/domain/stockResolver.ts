@@ -1,6 +1,6 @@
 import type { SharedSizePolicy } from "~/config";
 
-import type { RowIssue, StockRecord, StockUpdate } from ".";
+import { MAX_STOCK_AMOUNT, type RowIssue, type StockRecord, type StockUpdate } from ".";
 
 export interface CatalogLookup {
   chrtIdOf(barcode: string): number | undefined;
@@ -36,11 +36,12 @@ export function resolveUpdates(
       issues.push(...group.map((record) => toIssue(record, "barcode_conflict")));
       continue;
     }
-    updates.push({
-      chrtId,
-      amount: group.reduce((total, record) => total + record.amount, 0),
-      barcodes: group.map((record) => record.barcode),
-    });
+    const amount = group.reduce((total, record) => total + record.amount, 0);
+    if (amount > MAX_STOCK_AMOUNT) {
+      issues.push(...group.map((record) => toIssue(record, "amount_too_large")));
+      continue;
+    }
+    updates.push({ chrtId, amount, barcodes: group.map((record) => record.barcode) });
   }
 
   return { updates, issues: issues.sort((a, b) => a.line - b.line) };

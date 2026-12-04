@@ -1,6 +1,6 @@
 import type { StockUpdate } from "~/domain";
 
-import type { CardDto, StockErrorDto, UpdateStocksRequestDto } from ".";
+import type { CardDto, StockErrorDto, StocksReadResponseDto, UpdateStocksRequestDto } from ".";
 
 export type CatalogSize = {
   readonly chrtId: number;
@@ -21,6 +21,10 @@ export function toCatalogSizes(cards: readonly CardDto[]): CatalogSize[] {
 
 export function toUpdateStocksRequest(updates: readonly StockUpdate[]): UpdateStocksRequestDto {
   return { stocks: updates.map(({ chrtId, amount }) => ({ chrtId, amount })) };
+}
+
+export function toStockAmounts(body: StocksReadResponseDto): Map<number, number> {
+  return new Map((body.stocks ?? []).map((item) => [item.chrtId, item.amount]));
 }
 
 export function toStockItemErrors(body: unknown): StockItemError[] {

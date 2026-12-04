@@ -4,7 +4,7 @@ import type { AppConfig } from "~/config";
 import { StatusServer } from "~/http";
 import { Logger } from "~/logger";
 import { FileSyncReportRepository, FsStockFileRepository } from "~/repositories";
-import { CatalogService, FileChangeWatcher, Scheduler, StockSyncService } from "~/services";
+import { CatalogService, FileChangeWatcher, Scheduler, StockSyncService, StockVerifier } from "~/services";
 import { systemClock, type Clock } from "~/shared";
 import { ApiGate, WbCommonApi, WbContentApi, WbHttpClient, WbMarketplaceApi, type FetchFn, type GateState } from "~/wb";
 
@@ -16,6 +16,7 @@ export type AppDeps = {
 
 export class App {
   readonly sync: StockSyncService;
+  readonly verifier: StockVerifier;
   readonly status: StatusServer;
   readonly scheduler: Scheduler;
   readonly watcher: FileChangeWatcher;
@@ -64,6 +65,7 @@ export class App {
         dryRun: deps.dryRun === true,
       },
     );
+    this.verifier = new StockVerifier(this.sync, this.#marketplace, config.wb.warehouseId);
     this.status = new StatusServer(reports, () => this.limits());
     this.scheduler = new Scheduler(() => this.sync.run(), config.sync.intervalMs);
     this.watcher = new FileChangeWatcher(config.sync.stockFilePath, () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { toCatalogSizes, toStockItemErrors, toUpdateStocksRequest } from "~/wb";
+import { toCatalogSizes, toStockAmounts, toStockItemErrors, toUpdateStocksRequest } from "~/wb";
 
 describe("mappers", () => {
   it("flattens card sizes into catalog sizes", () => {
@@ -16,6 +16,24 @@ describe("mappers", () => {
     assert.deepEqual(toUpdateStocksRequest([{ chrtId: 10, amount: 3, barcodes: ["A"] }]), {
       stocks: [{ chrtId: 10, amount: 3 }],
     });
+  });
+
+  it("reads stock amounts by chrtId", () => {
+    assert.deepEqual(
+      [
+        ...toStockAmounts({
+          stocks: [
+            { chrtId: 1, amount: 0 },
+            { chrtId: 2, amount: 7 },
+          ],
+        }),
+      ],
+      [
+        [1, 0],
+        [2, 7],
+      ],
+    );
+    assert.equal(toStockAmounts({}).size, 0);
   });
 
   it("reads per-item errors from an array body", () => {

@@ -2,6 +2,7 @@ export type IssueReason =
   | "malformed_line"
   | "invalid_barcode"
   | "invalid_amount"
+  | "amount_too_large"
   | "duplicate_conflict"
   | "unknown_barcode"
   | "barcode_conflict";

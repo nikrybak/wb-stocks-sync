@@ -49,7 +49,8 @@ function wb() {
       "/content/v2/get/cards/list",
       reply(200, { cards: [card(1, [[10, ["2000000000017"]]])], cursor: { total: 1 } }),
     )
-    .on("PUT", "/api/v3/stocks/100002", reply(204));
+    .on("PUT", "/api/v3/stocks/100002", reply(204))
+    .on("POST", "/api/v3/stocks/100002", reply(200, { stocks: [{ chrtId: 10, amount: 12 }] }));
 }
 
 describe("App", () => {
@@ -65,13 +66,18 @@ describe("App", () => {
     assert.equal(report.status, "ok");
     assert.equal(report.updated, 1);
     assert.deepEqual(fake.calls("PUT", "/api/v3/stocks/100002")[0]?.body, { stocks: [{ chrtId: 10, amount: 12 }] });
+    const noChanges = reply(200, { cards: [], cursor: { total: 0 } });
+    fake.on("POST", "/content/v2/get/cards/list", noChanges).on("POST", "/content/v2/get/cards/trash", noChanges);
+    const verified = await app.verifier.run();
+    assert.deepEqual([verified.checked, verified.matched, verified.mismatches], [1, 1, []]);
+    assert.deepEqual(fake.calls("POST", "/api/v3/stocks/100002")[0]?.body, { chrtIds: [10] });
     const saved = JSON.parse(readFileSync(join(dir, "data", "reports.json"), "utf8")) as unknown[];
     assert.equal(saved.length, 1);
     assert.deepEqual(
       app.limits().map((gate) => [gate.name, gate.intervalMs, gate.requests]),
       [
-        ["content", 600, 1],
-        ["marketplace", 1000, 2],
+        ["content", 600, 3],
+        ["marketplace", 1000, 3],
         ["common", 1000, 1],
       ],
     );

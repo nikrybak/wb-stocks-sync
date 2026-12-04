@@ -15,6 +15,11 @@ async function main(): Promise<number> {
   const app = new App(config, { dryRun });
   await app.preflight();
 
+  if (process.argv.includes("--verify")) {
+    const report = await app.verifier.run();
+    return report.mismatches.length === 0 ? 0 : 1;
+  }
+
   if (dryRun || process.argv.includes("--once")) {
     const report = await app.sync.run();
     return report.status === "failed" ? 1 : 0;

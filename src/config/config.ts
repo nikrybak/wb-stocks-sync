@@ -1,3 +1,5 @@
+import { MAX_STOCK_AMOUNT } from "~/domain";
+
 export type StalePolicy = "skip" | "fallback";
 export type DuplicatePolicy = "reject" | "last";
 export type SharedSizePolicy = "sum" | "reject";
@@ -145,7 +147,7 @@ export function loadConfig(env: Env): AppConfig {
       intervalMs: read.int("SYNC_INTERVAL_MS", MINUTE, SECOND),
       staleAfterMs: read.int("STALE_AFTER_MS", 60 * MINUTE, MINUTE),
       stalePolicy: read.oneOf("STALE_POLICY", ["skip", "fallback"], "fallback"),
-      fallbackAmount: read.int("FALLBACK_AMOUNT", 1, 0),
+      fallbackAmount: read.int("FALLBACK_AMOUNT", 1, 0, MAX_STOCK_AMOUNT),
       duplicatePolicy: read.oneOf("DUPLICATE_POLICY", ["reject", "last"], "reject"),
       sharedSizePolicy: read.oneOf("SHARED_SIZE_POLICY", ["sum", "reject"], "sum"),
       catalogFullReloadMs: read.int("CATALOG_FULL_RELOAD_MS", 24 * HOUR, 0),
@@ -155,7 +157,7 @@ export function loadConfig(env: Env): AppConfig {
       watchFile: read.oneOf("WATCH_FILE", ["true", "false"], "true") === "true",
       fullSyncIntervalMs: read.int("FULL_SYNC_INTERVAL_MS", 10 * MINUTE, 0),
     },
-    statusPort: read.int("STATUS_PORT", 8080, 0, 65535),
+    statusPort: read.int("STATUS_PORT", 8380, 0, 65535),
     dataDir: read.text("DATA_DIR", "./data"),
     logDir: read.text("LOG_DIR", "./logs"),
     logLevel: read.oneOf("LOG_LEVEL", ["debug", "info", "warn", "error"], "info"),

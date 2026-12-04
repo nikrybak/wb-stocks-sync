@@ -37,7 +37,7 @@ export type StockSyncOptions = SyncConfig & {
   readonly dryRun?: boolean;
 };
 
-type Plan = {
+export type SyncPlan = {
   readonly mode: SyncMode;
   readonly rows: number;
   readonly updates: readonly StockUpdate[];
@@ -100,7 +100,12 @@ export class StockSyncService {
     return report;
   }
 
-  async #plan(snapshot: StockFileSnapshot | null, source: SourceState): Promise<Plan> {
+  async plan(): Promise<SyncPlan> {
+    const snapshot = await this.#deps.files.read();
+    return this.#plan(snapshot, this.#sourceState(snapshot));
+  }
+
+  async #plan(snapshot: StockFileSnapshot | null, source: SourceState): Promise<SyncPlan> {
     if (snapshot === null || source.stale) {
       const reason =
         snapshot === null ? "Stock file not found" : `Stock file is older than ${this.#options.staleAfterMs} ms`;
@@ -219,7 +224,7 @@ export class StockSyncService {
   #report(
     startedAt: string,
     source: SourceState,
-    plan: Plan,
+    plan: SyncPlan,
     delivery: Delivery,
     error: string | null,
     forced?: SyncStatus,
@@ -249,14 +254,14 @@ export class StockSyncService {
   }
 }
 
-function emptyPlan(mode: SyncMode): Plan {
+function emptyPlan(mode: SyncMode): SyncPlan {
   return { mode, rows: 0, updates: [], issues: [], skipReason: null };
 }
 
-function statusOf(plan: Plan, delivery: Delivery): SyncStatus {
+function statusOf(plan: SyncPlan, delivery: Delivery): SyncStatus {
   if (plan.mode === "none") return "skipped";
   if (delivery.sent > 0 && delivery.updated === 0) return "failed";
-  if (delivery.failed.length > 0 || plan.issues.length > 0 || plan.mode === "fallback") return "partial";
+  if (delivery.failed.length > 0) return "partial";
   return "ok";
 }
 

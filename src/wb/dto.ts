@@ -55,6 +55,14 @@ export type UpdateStocksRequestDto = {
   readonly stocks: readonly StockItemDto[];
 };
 
+export type StocksReadRequestDto = {
+  readonly chrtIds: readonly number[];
+};
+
+export type StocksReadResponseDto = {
+  readonly stocks?: readonly StockItemDto[];
+};
+
 export type StockErrorDto = {
   readonly code?: string;
   readonly message?: string;

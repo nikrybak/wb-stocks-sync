@@ -44,6 +44,18 @@ describe("parseStockFile", () => {
     );
   });
 
+  it("rejects amounts above the WB maximum", () => {
+    const parsed = parseStockFile(["2000000000001;100000", "2000000000002;100001"].join("\n"), "reject");
+    assert.deepEqual(
+      parsed.records.map((record) => record.amount),
+      [100000],
+    );
+    assert.deepEqual(
+      parsed.issues.map((issue) => [issue.line, issue.reason]),
+      [[2, "amount_too_large"]],
+    );
+  });
+
   it("reports malformed lines and barcodes", () => {
     const parsed = parseStockFile("h;h\n2000000000001;1;2\nABC;3\n2000000000002", "reject");
     assert.deepEqual(

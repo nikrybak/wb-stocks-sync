@@ -27,6 +27,22 @@ describe("resolveUpdates", () => {
     assert.deepEqual(issues, [{ line: 4, barcode: "X9", raw: "X9;1", reason: "unknown_barcode" }]);
   });
 
+  it("rejects a summed size above the WB maximum", () => {
+    const big = [
+      { barcode: "B1", amount: 60_000, line: 2 },
+      { barcode: "B2", amount: 40_001, line: 3 },
+    ];
+    const { updates, issues } = resolveUpdates(big, catalog, "sum");
+    assert.deepEqual(updates, []);
+    assert.deepEqual(
+      issues.map((issue) => [issue.line, issue.reason]),
+      [
+        [2, "amount_too_large"],
+        [3, "amount_too_large"],
+      ],
+    );
+  });
+
   it("rejects sizes with several barcodes when asked", () => {
     const { updates, issues } = resolveUpdates(records, catalog, "reject");
     assert.deepEqual(updates, [{ chrtId: 1, amount: 5, barcodes: ["A1"] }]);
