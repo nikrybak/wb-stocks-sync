@@ -108,6 +108,6 @@ export function captureLogs(): MemorySink {
   return sink;
 }
 
-export function card(nmID: number, sizes: Array<[number, string[]]>) {
+export function card(nmID: number, sizes: [number, string[]][]) {
   return { nmID, vendorCode: `V-${nmID}`, sizes: sizes.map(([chrtID, skus]) => ({ chrtID, skus })) };
 }

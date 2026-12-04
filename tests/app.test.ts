@@ -10,7 +10,9 @@ import { loadConfig } from "~/config";
 import { captureLogs, card, FakeClock, FakeWb, reply } from ".";
 
 const dir = mkdtempSync(join(tmpdir(), "wb-app-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
 
 function config(stockFilePath: string) {
   return loadConfig({
@@ -23,6 +25,12 @@ function config(stockFilePath: string) {
     DATA_DIR: join(dir, "data"),
     LOG_DIR: join(dir, "logs"),
   });
+}
+
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (const deadline = Date.now() + 5000; !condition() && Date.now() < deadline;) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 function wb() {
@@ -83,13 +91,22 @@ describe("App", () => {
   it("starts the schedule and the file watcher and stops cleanly", async () => {
     const file = join(dir, "watched.csv");
     writeFileSync(file, "2000000000017;1");
-    const fake = wb();
+    const fake = wb()
+      .always("POST", "/content/v2/get/cards/list", reply(200, { cards: [], cursor: { total: 0 } }))
+      .always("POST", "/content/v2/get/cards/trash", reply(200, { cards: [], cursor: { total: 0 } }))
+      .always("PUT", "/api/v3/stocks/100002", reply(204));
+    const puts = () => fake.calls("PUT", "/api/v3/stocks/100002");
     const app = new App(config(file), { fetchFn: fake.fetch, clock: new FakeClock(Date.now()) });
     await app.status.listen(0, "127.0.0.1");
     app.start();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => puts().length === 1);
+    writeFileSync(file, "2000000000017;5");
+    await waitFor(() => puts().length === 2);
     await app.stop();
-    assert.equal(fake.calls("PUT", "/api/v3/stocks/100002").length, 1);
+    assert.deepEqual(
+      puts().map((call) => call.body),
+      [{ stocks: [{ chrtId: 10, amount: 1 }] }, { stocks: [{ chrtId: 10, amount: 5 }] }],
+    );
   });
 
   it("does not watch the file when disabled", async () => {

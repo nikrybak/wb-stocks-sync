@@ -41,8 +41,10 @@ const cards = [
 type Answer = StockItemError[] | Error;
 
 class RecordingWriter implements StockWriter {
-  readonly calls: Array<{ warehouseId: number; updates: StockUpdate[] }> = [];
+  readonly calls: { warehouseId: number; updates: StockUpdate[] }[] = [];
   readonly #answers: Answer[];
+  #inFlight = 0;
+  peak = 0;
 
   constructor(...answers: Answer[]) {
     this.#answers = answers;
@@ -50,6 +52,10 @@ class RecordingWriter implements StockWriter {
 
   async updateStocks(warehouseId: number, updates: readonly StockUpdate[]): Promise<StockItemError[]> {
     this.calls.push({ warehouseId, updates: [...updates] });
+    this.#inFlight++;
+    this.peak = Math.max(this.peak, this.#inFlight);
+    await new Promise((resolve) => setImmediate(resolve));
+    this.#inFlight--;
     const answer = this.#answers.shift() ?? [];
     if (answer instanceof Error) throw answer;
     return answer;
@@ -93,7 +99,7 @@ describe("StockSyncService", () => {
     assert.equal(writer.calls.length, 1);
     assert.equal(writer.calls[0]?.warehouseId, 100002);
     assert.deepEqual(
-      writer.calls[0]?.updates.map(({ chrtId, amount }) => [chrtId, amount]),
+      writer.calls[0].updates.map(({ chrtId, amount }) => [chrtId, amount]),
       [
         [10, 5],
         [11, 0],
@@ -252,21 +258,10 @@ describe("StockSyncService", () => {
   });
 
   it("sends batches in parallel up to the thread limit", async () => {
-    let inFlight = 0;
-    let peak = 0;
-    const writer: StockWriter = {
-      updateStocks: async () => {
-        inFlight++;
-        peak = Math.max(peak, inFlight);
-        await new Promise((resolve) => setImmediate(resolve));
-        inFlight--;
-        return [];
-      },
-    };
     const file = ["1000001;1", "1000002;2", "1000003;3", "1000004;4"].join("\n");
-    const { service } = setup(file, { batchSize: 1, concurrency: 3 }, writer as RecordingWriter);
+    const { service, writer } = setup(file, { batchSize: 1, concurrency: 3 });
     const report = await service.run();
-    assert.equal(peak, 3);
+    assert.equal(writer.peak, 3);
     assert.equal(report.updated, 4);
   });
 

@@ -41,7 +41,7 @@ describe("Logger", () => {
   it("console sink writes one line to stdout", () => {
     const original = process.stdout.write.bind(process.stdout);
     const written: string[] = [];
-    process.stdout.write = ((chunk: string) => written.push(chunk) > 0) as typeof process.stdout.write;
+    process.stdout.write = (chunk: string) => written.push(chunk) > 0;
     try {
       new ConsoleSink().write("raw");
     } finally {
@@ -53,7 +53,9 @@ describe("Logger", () => {
 
 describe("DailyFileSink", () => {
   const dir = mkdtempSync(join(tmpdir(), "wb-logs-"));
-  after(() => rmSync(dir, { recursive: true, force: true }));
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   const files = (path: string) => readdirSync(path).sort();
 
@@ -123,7 +125,7 @@ describe("DailyFileSink", () => {
     mkdirSync(join(path, "service-2020-01-01.log"), { recursive: true });
     const original = process.stderr.write.bind(process.stderr);
     const written: string[] = [];
-    process.stderr.write = ((chunk: string) => written.push(chunk) > 0) as typeof process.stderr.write;
+    process.stderr.write = (chunk: string) => written.push(chunk) > 0;
     try {
       new DailyFileSink(path, 1, () => new Date("2026-12-05T10:00:00Z")).write("line");
     } finally {

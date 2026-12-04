@@ -66,7 +66,9 @@ export class App {
     );
     this.status = new StatusServer(reports, () => this.limits());
     this.scheduler = new Scheduler(() => this.sync.run(), config.sync.intervalMs);
-    this.watcher = new FileChangeWatcher(config.sync.stockFilePath, () => this.scheduler.trigger());
+    this.watcher = new FileChangeWatcher(config.sync.stockFilePath, () => {
+      this.scheduler.trigger();
+    });
   }
 
   limits(): GateState[] {

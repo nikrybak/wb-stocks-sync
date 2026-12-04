@@ -14,14 +14,21 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import ./src/aliases.ts --test \"tests/**/*.test.ts\"",
     "coverage": "node --import ./src/aliases.ts --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/main.ts\" --test-coverage-exclude=\"src/aliases.ts\" --test-coverage-lines=90 --test-coverage-branches=85 \"tests/**/*.test.ts\"",
-    "check": "npm run format:check && npm run typecheck && npm run coverage",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run coverage",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "lint": "eslint --flag unstable_native_nodejs_ts_config .",
+    "lint:fix": "eslint --flag unstable_native_nodejs_ts_config . --fix"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@types/node": "^24.19.4",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "globals": "17.15.0",
     "prettier": "3.10.2",
-    "typescript": "^7.0.2"
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
   }
 }

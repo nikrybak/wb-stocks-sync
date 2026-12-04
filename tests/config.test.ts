@@ -90,7 +90,6 @@ describe("loadConfig", () => {
   });
 
   it("requires the warehouse id", () => {
-    const { WB_WAREHOUSE_ID: _omit, ...env } = base;
-    assert.throws(() => loadConfig(env), /WB_WAREHOUSE_ID is required/);
+    assert.throws(() => loadConfig({ ...base, WB_WAREHOUSE_ID: undefined }), /WB_WAREHOUSE_ID is required/);
   });
 });

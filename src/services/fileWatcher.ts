@@ -2,7 +2,9 @@ import { unwatchFile, watchFile, type Stats } from "node:fs";
 
 import { Logger } from "~/logger";
 
-export type StatListener = (current: Stats, previous: Stats) => void;
+export type FileStat = Pick<Stats, "mtimeMs" | "size">;
+
+export type StatListener = (current: FileStat, previous: FileStat) => void;
 
 export interface StatWatch {
   watch(path: string, intervalMs: number, listener: StatListener): void;
@@ -11,7 +13,9 @@ export interface StatWatch {
 
 export const fsStatWatch: StatWatch = {
   watch: (path, interval, listener) => void watchFile(path, { interval }, listener),
-  unwatch: (path, listener) => unwatchFile(path, listener),
+  unwatch: (path, listener) => {
+    unwatchFile(path, listener);
+  },
 };
 
 export class FileChangeWatcher {

@@ -8,7 +8,9 @@ export interface Timers {
 
 export const systemTimers: Timers = {
   setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+  clearTimeout: (handle) => {
+    clearTimeout(handle as NodeJS.Timeout);
+  },
   now: () => Date.now(),
 };
 
@@ -56,13 +58,17 @@ export class Scheduler {
     this.#running = this.#task()
       .then(
         () => undefined,
-        (error: unknown) => this.#log.error("scheduler.task_failed", { error: String(error) }),
+        (error: unknown) => {
+          this.#log.error("scheduler.task_failed", { error: String(error) });
+        },
       )
       .finally(() => {
         this.#running = undefined;
         if (this.#stopped) return;
         const delay = this.#rerun ? 0 : Math.max(0, startedAt + this.#intervalMs - this.#timers.now());
-        this.#handle = this.#timers.setTimeout(() => this.#tick(), delay);
+        this.#handle = this.#timers.setTimeout(() => {
+          this.#tick();
+        }, delay);
       });
   }
 }

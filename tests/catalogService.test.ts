@@ -10,8 +10,8 @@ import { captureLogs, card, FakeClock } from ".";
 const HOUR = 3_600_000;
 
 class ScriptedCards implements CardSource {
-  readonly positions: Array<CardsPosition | null> = [];
-  changes: Array<CardChanges | Error> = [];
+  readonly positions: (CardsPosition | null)[] = [];
+  changes: (CardChanges | Error)[] = [];
   trash: CardDto[] = [];
 
   async listCardsChangedSince(position: CardsPosition | null): Promise<CardChanges> {

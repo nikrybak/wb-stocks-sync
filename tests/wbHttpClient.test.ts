@@ -34,9 +34,10 @@ describe("WbHttpClient", () => {
     const result = await client(wb, clock).post<{ ok: boolean }>("/x", { a: 1 });
     assert.deepEqual(result, { status: 200, body: { ok: true } });
     const [request] = wb.requests;
-    assert.equal(request?.headers["authorization"], TOKEN);
-    assert.equal(request?.headers["content-type"], "application/json");
-    assert.deepEqual(request?.body, { a: 1 });
+    assert.ok(request);
+    assert.equal(request.headers.authorization, TOKEN);
+    assert.equal(request.headers["content-type"], "application/json");
+    assert.deepEqual(request.body, { a: 1 });
   });
 
   it("logs every request and response in full but masks the token", async () => {
@@ -44,12 +45,14 @@ describe("WbHttpClient", () => {
     await client(wb, clock).get("/x");
     const entries = logs.entries();
     assert.deepEqual(
-      entries.map((entry) => entry["message"]),
+      entries.map((entry) => entry.message),
       ["wb.request", "wb.response"],
     );
-    assert.deepEqual((entries[0]?.["headers"] as Record<string, string>)["Authorization"], "***");
-    assert.deepEqual(entries[1]?.["body"], { value: 42 });
-    assert.equal((entries[1]?.["headers"] as Record<string, string>)["x-ratelimit-remaining"], "0");
+    const [request, response] = entries;
+    assert.ok(request && response);
+    assert.deepEqual((request.headers as Record<string, string>).Authorization, "***");
+    assert.deepEqual(response.body, { value: 42 });
+    assert.equal((response.headers as Record<string, string>)["x-ratelimit-remaining"], "0");
     assert.ok(!logs.lines.join("\n").includes(TOKEN));
   });
 

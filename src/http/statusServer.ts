@@ -35,7 +35,9 @@ export class StatusServer {
   async listen(port: number, host = "0.0.0.0"): Promise<number> {
     await new Promise<void>((resolve, reject) => {
       this.#server.once("error", reject);
-      this.#server.listen(port, host, () => resolve());
+      this.#server.listen(port, host, () => {
+        resolve();
+      });
     });
     const actual = (this.#server.address() as AddressInfo).port;
     this.#log.info("status.listening", { url: `http://localhost:${actual}` });
@@ -43,7 +45,11 @@ export class StatusServer {
   }
 
   async close(): Promise<void> {
-    await new Promise<void>((resolve) => this.#server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+      this.#server.close(() => {
+        resolve();
+      }),
+    );
   }
 
   async #handle(method: string, url: string): Promise<{ status: number; type: string; body: string }> {

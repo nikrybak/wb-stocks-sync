@@ -8,7 +8,9 @@ import type { SyncReport } from "~/domain";
 import { FileSyncReportRepository, FsStockFileRepository } from "~/repositories";
 
 const dir = mkdtempSync(join(tmpdir(), "wb-repo-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
 
 describe("FsStockFileRepository", () => {
   it("returns content with the modification time", async () => {
@@ -17,8 +19,9 @@ describe("FsStockFileRepository", () => {
     const modified = new Date("2026-12-05T09:00:00Z");
     utimesSync(path, modified, modified);
     const snapshot = await new FsStockFileRepository(path).read();
-    assert.equal(snapshot?.content, "1;2");
-    assert.equal(snapshot?.modifiedAt.getTime(), modified.getTime());
+    assert.ok(snapshot);
+    assert.equal(snapshot.content, "1;2");
+    assert.equal(snapshot.modifiedAt.getTime(), modified.getTime());
   });
 
   it("returns null for a missing file", async () => {

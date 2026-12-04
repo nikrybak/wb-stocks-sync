@@ -30,7 +30,7 @@ export function toStockItemErrors(body: unknown): StockItemError[] {
     const message = error.message ?? "";
     const items = Array.isArray(error.data) ? error.data : [error.data];
     return items.flatMap((item) => {
-      const chrtId = isRecord(item) ? Number(item["chrtId"]) : Number.NaN;
+      const chrtId = isRecord(item) ? Number(item.chrtId) : Number.NaN;
       return Number.isInteger(chrtId) ? [{ chrtId, code, message }] : [];
     });
   });

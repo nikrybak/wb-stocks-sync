@@ -106,7 +106,13 @@ describe("Scheduler", () => {
   it("runs at once on trigger when idle", async () => {
     const timers = new ManualTimers();
     let runs = 0;
-    const scheduler = new Scheduler(async () => void runs++, 60_000, timers);
+    const scheduler = new Scheduler(
+      async () => {
+        runs++;
+      },
+      60_000,
+      timers,
+    );
     scheduler.trigger();
     assert.equal(runs, 0);
     scheduler.start();
