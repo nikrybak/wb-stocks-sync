@@ -1,0 +1,147 @@
+export type StalePolicy = "skip" | "fallback";
+export type DuplicatePolicy = "reject" | "last";
+export type SharedSizePolicy = "sum" | "reject";
+
+export interface WbConfig {
+  readonly token: string;
+  readonly contentApiUrl: string;
+  readonly marketplaceApiUrl: string;
+  readonly commonApiUrl: string;
+  readonly warehouseId: number;
+  readonly batchSize: number;
+  readonly minIntervalMs: number;
+  readonly requestTimeoutMs: number;
+  readonly maxRetries: number;
+}
+
+export interface SyncConfig {
+  readonly stockFilePath: string;
+  readonly intervalMs: number;
+  readonly staleAfterMs: number;
+  readonly stalePolicy: StalePolicy;
+  readonly fallbackAmount: number;
+  readonly duplicatePolicy: DuplicatePolicy;
+  readonly sharedSizePolicy: SharedSizePolicy;
+  readonly catalogTtlMs: number;
+}
+
+export interface AppConfig {
+  readonly wb: WbConfig;
+  readonly sync: SyncConfig;
+  readonly statusPort: number;
+  readonly dataDir: string;
+  readonly logDir: string;
+  readonly logLevel: LogLevelName;
+}
+
+export type LogLevelName = "debug" | "info" | "warn" | "error";
+
+export class ConfigError extends Error {
+  readonly problems: readonly string[];
+
+  constructor(problems: readonly string[]) {
+    super(`Invalid configuration:\n- ${problems.join("\n- ")}`);
+    this.name = "ConfigError";
+    this.problems = problems;
+  }
+}
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+class EnvReader {
+  readonly #env: Env;
+  readonly problems: string[] = [];
+
+  constructor(env: Env) {
+    this.#env = env;
+  }
+
+  #raw(name: string): string | undefined {
+    const value = this.#env[name]?.trim();
+    return value === undefined || value === "" ? undefined : value;
+  }
+
+  required(name: string): string {
+    const value = this.#raw(name);
+    if (value === undefined) {
+      this.problems.push(`${name} is required`);
+      return "";
+    }
+    return value;
+  }
+
+  url(name: string): string {
+    const value = this.required(name);
+    if (value === "") return value;
+    if (!URL.canParse(value)) {
+      this.problems.push(`${name} must be a valid URL`);
+      return "";
+    }
+    return value.replace(/\/+$/, "");
+  }
+
+  int(name: string, fallback: number | undefined, min: number, max = Number.MAX_SAFE_INTEGER): number {
+    const value = this.#raw(name);
+    if (value === undefined) {
+      if (fallback !== undefined) return fallback;
+      this.problems.push(`${name} is required`);
+      return min;
+    }
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+      this.problems.push(`${name} must be an integer from ${min} to ${max}`);
+      return min;
+    }
+    return parsed;
+  }
+
+  oneOf<const T extends string>(name: string, options: readonly T[], fallback: T): T {
+    const value = this.#raw(name);
+    if (value === undefined) return fallback;
+    if (!(options as readonly string[]).includes(value)) {
+      this.problems.push(`${name} must be one of: ${options.join(", ")}`);
+      return fallback;
+    }
+    return value as T;
+  }
+
+  text(name: string, fallback: string): string {
+    return this.#raw(name) ?? fallback;
+  }
+}
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+export function loadConfig(env: Env): AppConfig {
+  const read = new EnvReader(env);
+  const config: AppConfig = {
+    wb: {
+      token: read.required("WB_TOKEN"),
+      contentApiUrl: read.url("WB_CONTENT_API_URL"),
+      marketplaceApiUrl: read.url("WB_MARKETPLACE_API_URL"),
+      commonApiUrl: read.url("WB_COMMON_API_URL"),
+      warehouseId: read.int("WB_WAREHOUSE_ID", undefined, 1),
+      batchSize: read.int("WB_BATCH_SIZE", 1000, 1, 1000),
+      minIntervalMs: read.int("WB_MIN_INTERVAL_MS", SECOND, 0),
+      requestTimeoutMs: read.int("WB_REQUEST_TIMEOUT_MS", 30 * SECOND, 1000),
+      maxRetries: read.int("WB_MAX_RETRIES", 5, 0, 20),
+    },
+    sync: {
+      stockFilePath: read.text("STOCK_FILE_PATH", "./exchange/stocks.csv"),
+      intervalMs: read.int("SYNC_INTERVAL_MS", MINUTE, SECOND),
+      staleAfterMs: read.int("STALE_AFTER_MS", 60 * MINUTE, MINUTE),
+      stalePolicy: read.oneOf("STALE_POLICY", ["skip", "fallback"], "skip"),
+      fallbackAmount: read.int("FALLBACK_AMOUNT", 1, 0),
+      duplicatePolicy: read.oneOf("DUPLICATE_POLICY", ["reject", "last"], "reject"),
+      sharedSizePolicy: read.oneOf("SHARED_SIZE_POLICY", ["sum", "reject"], "sum"),
+      catalogTtlMs: read.int("CATALOG_TTL_MS", 30 * MINUTE, 0),
+    },
+    statusPort: read.int("STATUS_PORT", 8080, 0, 65535),
+    dataDir: read.text("DATA_DIR", "./data"),
+    logDir: read.text("LOG_DIR", "./logs"),
+    logLevel: read.oneOf("LOG_LEVEL", ["debug", "info", "warn", "error"], "info"),
+  };
+  if (read.problems.length > 0) throw new ConfigError(read.problems);
+  return config;
+}

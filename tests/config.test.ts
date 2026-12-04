@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { ConfigError, loadConfig } from "../src/config/config.ts";
+
+const base = {
+  WB_TOKEN: "token",
+  WB_CONTENT_API_URL: "https://content.example/",
+  WB_MARKETPLACE_API_URL: "https://marketplace.example",
+  WB_COMMON_API_URL: "https://common.example",
+  WB_WAREHOUSE_ID: "100002",
+};
+
+describe("loadConfig", () => {
+  it("applies defaults and trims trailing slashes", () => {
+    const config = loadConfig(base);
+    assert.equal(config.wb.contentApiUrl, "https://content.example");
+    assert.equal(config.wb.warehouseId, 100002);
+    assert.equal(config.wb.batchSize, 1000);
+    assert.equal(config.wb.minIntervalMs, 1000);
+    assert.equal(config.sync.intervalMs, 60_000);
+    assert.equal(config.sync.staleAfterMs, 3_600_000);
+    assert.equal(config.sync.stalePolicy, "skip");
+    assert.equal(config.sync.duplicatePolicy, "reject");
+    assert.equal(config.sync.sharedSizePolicy, "sum");
+    assert.equal(config.sync.stockFilePath, "./exchange/stocks.csv");
+    assert.equal(config.statusPort, 8080);
+    assert.equal(config.logLevel, "info");
+  });
+
+  it("reads overrides", () => {
+    const config = loadConfig({
+      ...base,
+      STALE_POLICY: "fallback",
+      FALLBACK_AMOUNT: "1",
+      DUPLICATE_POLICY: "last",
+      SHARED_SIZE_POLICY: "reject",
+      WB_BATCH_SIZE: "500",
+      STOCK_FILE_PATH: "/exchange/stocks.csv",
+      LOG_LEVEL: "debug",
+    });
+    assert.equal(config.sync.stalePolicy, "fallback");
+    assert.equal(config.sync.duplicatePolicy, "last");
+    assert.equal(config.sync.sharedSizePolicy, "reject");
+    assert.equal(config.wb.batchSize, 500);
+    assert.equal(config.sync.stockFilePath, "/exchange/stocks.csv");
+    assert.equal(config.logLevel, "debug");
+  });
+
+  it("collects every problem at once", () => {
+    assert.throws(
+      () =>
+        loadConfig({
+          WB_CONTENT_API_URL: "not a url",
+          WB_MARKETPLACE_API_URL: " ",
+          WB_COMMON_API_URL: "https://common.example",
+          WB_WAREHOUSE_ID: "abc",
+          WB_BATCH_SIZE: "5000",
+          STALE_POLICY: "maybe",
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof ConfigError);
+        assert.deepEqual(error.problems, [
+          "WB_TOKEN is required",
+          "WB_CONTENT_API_URL must be a valid URL",
+          "WB_MARKETPLACE_API_URL is required",
+          "WB_WAREHOUSE_ID must be an integer from 1 to 9007199254740991",
+          "WB_BATCH_SIZE must be an integer from 1 to 1000",
+          "STALE_POLICY must be one of: skip, fallback",
+        ]);
+        return true;
+      },
+    );
+  });
+
+  it("requires the warehouse id", () => {
+    const { WB_WAREHOUSE_ID: _omit, ...env } = base;
+    assert.throws(() => loadConfig(env), /WB_WAREHOUSE_ID is required/);
+  });
+});
