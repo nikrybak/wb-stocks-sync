@@ -101,6 +101,47 @@ describe("Scheduler", () => {
     assert.deepEqual(timers.delays, []);
   });
 
+  it("runs at once on trigger when idle", async () => {
+    const timers = new ManualTimers();
+    let runs = 0;
+    const scheduler = new Scheduler(async () => void runs++, 60_000, timers);
+    scheduler.trigger();
+    assert.equal(runs, 0);
+    scheduler.start();
+    await settle();
+    scheduler.trigger();
+    await settle();
+    assert.equal(runs, 2);
+    assert.deepEqual(timers.delays, [60_000, 60_000]);
+    await scheduler.stop();
+  });
+
+  it("queues one more run when triggered during a run", async () => {
+    const timers = new ManualTimers();
+    let release: () => void = () => undefined;
+    let runs = 0;
+    const scheduler = new Scheduler(
+      () => {
+        runs++;
+        return new Promise<void>((resolve) => (release = resolve));
+      },
+      60_000,
+      timers,
+    );
+    scheduler.start();
+    scheduler.trigger();
+    scheduler.trigger();
+    release();
+    await settle();
+    assert.deepEqual(timers.delays, [0]);
+    timers.fire();
+    assert.equal(runs, 2);
+    release();
+    await settle();
+    assert.deepEqual(timers.delays, [0, 60_000]);
+    await scheduler.stop();
+  });
+
   it("system timers schedule and cancel", async () => {
     let fired = false;
     const handle = systemTimers.setTimeout(() => (fired = true), 1);

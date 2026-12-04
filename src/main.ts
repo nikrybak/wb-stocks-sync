@@ -17,11 +17,10 @@ async function main(): Promise<number> {
   }
 
   await app.status.listen(config.statusPort);
-  app.scheduler.start();
+  app.start();
   const shutdown = async (signal: string) => {
     log.info("service.stopping", { signal });
-    await app.scheduler.stop();
-    await app.status.close();
+    await app.stop();
     process.exit(0);
   };
   process.once("SIGINT", () => void shutdown("SIGINT"));

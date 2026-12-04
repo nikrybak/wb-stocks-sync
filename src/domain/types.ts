@@ -63,6 +63,7 @@ export interface SyncReport {
   readonly rows: number;
   readonly sent: number;
   readonly updated: number;
+  readonly attempts: number;
   readonly failed: readonly FailedUpdate[];
   readonly issues: readonly RowIssue[];
   readonly error: string | null;

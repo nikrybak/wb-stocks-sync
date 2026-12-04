@@ -20,6 +20,7 @@ export class Scheduler {
   #handle: unknown;
   #running: Promise<void> | undefined;
   #stopped = true;
+  #rerun = false;
 
   constructor(task: () => Promise<unknown>, intervalMs: number, timers: Timers = systemTimers) {
     this.#task = task;
@@ -39,8 +40,19 @@ export class Scheduler {
     await this.#running;
   }
 
+  trigger(): void {
+    if (this.#stopped) return;
+    if (this.#running !== undefined) {
+      this.#rerun = true;
+      return;
+    }
+    this.#timers.clearTimeout(this.#handle);
+    this.#tick();
+  }
+
   #tick(): void {
     const startedAt = this.#timers.now();
+    this.#rerun = false;
     this.#running = this.#task()
       .then(
         () => undefined,
@@ -49,7 +61,7 @@ export class Scheduler {
       .finally(() => {
         this.#running = undefined;
         if (this.#stopped) return;
-        const delay = Math.max(0, startedAt + this.#intervalMs - this.#timers.now());
+        const delay = this.#rerun ? 0 : Math.max(0, startedAt + this.#intervalMs - this.#timers.now());
         this.#handle = this.#timers.setTimeout(() => this.#tick(), delay);
       });
   }

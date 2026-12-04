@@ -19,7 +19,12 @@ describe("loadConfig", () => {
     assert.equal(config.wb.minIntervalMs, 1000);
     assert.equal(config.sync.intervalMs, 60_000);
     assert.equal(config.sync.staleAfterMs, 3_600_000);
-    assert.equal(config.sync.stalePolicy, "skip");
+    assert.equal(config.sync.stalePolicy, "fallback");
+    assert.equal(config.sync.fallbackAmount, 1);
+    assert.equal(config.sync.concurrency, 20);
+    assert.equal(config.sync.resendAttempts, 3);
+    assert.equal(config.sync.resendDelayMs, 5000);
+    assert.equal(config.sync.watchFile, true);
     assert.equal(config.sync.duplicatePolicy, "reject");
     assert.equal(config.sync.sharedSizePolicy, "sum");
     assert.equal(config.sync.stockFilePath, "./exchange/stocks.csv");
@@ -30,15 +35,18 @@ describe("loadConfig", () => {
   it("reads overrides", () => {
     const config = loadConfig({
       ...base,
-      STALE_POLICY: "fallback",
-      FALLBACK_AMOUNT: "1",
+      STALE_POLICY: "skip",
+      FALLBACK_AMOUNT: "2",
+      WATCH_FILE: "false",
       DUPLICATE_POLICY: "last",
       SHARED_SIZE_POLICY: "reject",
       WB_BATCH_SIZE: "500",
       STOCK_FILE_PATH: "/exchange/stocks.csv",
       LOG_LEVEL: "debug",
     });
-    assert.equal(config.sync.stalePolicy, "fallback");
+    assert.equal(config.sync.stalePolicy, "skip");
+    assert.equal(config.sync.fallbackAmount, 2);
+    assert.equal(config.sync.watchFile, false);
     assert.equal(config.sync.duplicatePolicy, "last");
     assert.equal(config.sync.sharedSizePolicy, "reject");
     assert.equal(config.wb.batchSize, 500);

@@ -48,7 +48,10 @@ interface Plan {
 interface Delivery {
   readonly updated: number;
   readonly failed: readonly FailedUpdate[];
+  readonly attempts: number;
 }
+
+const NOTHING_SENT: Delivery = { updated: 0, failed: [], attempts: 0 };
 
 export class StockSyncService {
   readonly #deps: StockSyncDeps;
@@ -68,12 +71,12 @@ export class StockSyncService {
       const snapshot = await this.#deps.files.read();
       source = this.#sourceState(snapshot);
       const plan = await this.#plan(snapshot, source);
-      const delivery = this.#options.dryRun === true ? { updated: 0, failed: [] } : await this.#deliver(plan.updates);
+      const delivery = this.#options.dryRun === true ? NOTHING_SENT : await this.#deliverUntilClean(plan.updates);
       report = this.#report(startedAt, source, plan, delivery, plan.skipReason);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.#log.error("sync.crashed", { error: message });
-      report = this.#report(startedAt, source, emptyPlan("none"), { updated: 0, failed: [] }, message, "failed");
+      report = this.#report(startedAt, source, emptyPlan("none"), NOTHING_SENT, message, "failed");
     }
     await this.#deps.reports.save(report);
     this.#log.info("sync.finished", {
@@ -82,6 +85,7 @@ export class StockSyncService {
       rows: report.rows,
       sent: report.sent,
       updated: report.updated,
+      attempts: report.attempts,
       failed: report.failed.length,
       issues: report.issues.length,
       error: report.error,
@@ -103,16 +107,32 @@ export class StockSyncService {
     return { mode: "file", rows: parsed.rows, updates: resolved.updates, issues, skipReason: null };
   }
 
-  async #deliver(updates: readonly StockUpdate[]): Promise<Delivery> {
-    const failed: FailedUpdate[] = [];
-    let updated = 0;
-    for (let offset = 0; offset < updates.length; offset += this.#options.batchSize) {
-      const batch = updates.slice(offset, offset + this.#options.batchSize);
-      const rejected = await this.#sendBatch(batch);
-      failed.push(...rejected);
-      updated += batch.length - rejected.length;
+  async #deliverUntilClean(updates: readonly StockUpdate[]): Promise<Delivery> {
+    let failed = await this.#deliver(updates);
+    let attempts = 1;
+    while (failed.length > 0 && attempts <= this.#options.resendAttempts) {
+      this.#log.warn("sync.resend_file", { attempt: attempts, failed: failed.length, delayMs: this.#options.resendDelayMs });
+      await this.#deps.clock.sleep(this.#options.resendDelayMs);
+      failed = await this.#deliver(updates);
+      attempts++;
     }
-    return { updated, failed };
+    return { updated: updates.length - failed.length, failed, attempts };
+  }
+
+  async #deliver(updates: readonly StockUpdate[]): Promise<FailedUpdate[]> {
+    const batches: (readonly StockUpdate[])[] = [];
+    for (let offset = 0; offset < updates.length; offset += this.#options.batchSize) {
+      batches.push(updates.slice(offset, offset + this.#options.batchSize));
+    }
+    const results: FailedUpdate[][] = [];
+    let next = 0;
+    const worker = async () => {
+      for (let index = next++; index < batches.length; index = next++) {
+        results[index] = await this.#sendBatch(batches[index] ?? []);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.#options.concurrency, batches.length) }, worker));
+    return results.flat();
   }
 
   async #sendBatch(batch: readonly StockUpdate[]): Promise<FailedUpdate[]> {
@@ -170,6 +190,7 @@ export class StockSyncService {
       rows: plan.rows,
       sent: plan.updates.length,
       updated: delivery.updated,
+      attempts: delivery.attempts,
       failed: delivery.failed,
       issues: plan.issues,
       error,

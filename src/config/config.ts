@@ -23,6 +23,10 @@ export interface SyncConfig {
   readonly duplicatePolicy: DuplicatePolicy;
   readonly sharedSizePolicy: SharedSizePolicy;
   readonly catalogTtlMs: number;
+  readonly concurrency: number;
+  readonly resendAttempts: number;
+  readonly resendDelayMs: number;
+  readonly watchFile: boolean;
 }
 
 export interface AppConfig {
@@ -131,11 +135,15 @@ export function loadConfig(env: Env): AppConfig {
       stockFilePath: read.text("STOCK_FILE_PATH", "./exchange/stocks.csv"),
       intervalMs: read.int("SYNC_INTERVAL_MS", MINUTE, SECOND),
       staleAfterMs: read.int("STALE_AFTER_MS", 60 * MINUTE, MINUTE),
-      stalePolicy: read.oneOf("STALE_POLICY", ["skip", "fallback"], "skip"),
+      stalePolicy: read.oneOf("STALE_POLICY", ["skip", "fallback"], "fallback"),
       fallbackAmount: read.int("FALLBACK_AMOUNT", 1, 0),
       duplicatePolicy: read.oneOf("DUPLICATE_POLICY", ["reject", "last"], "reject"),
       sharedSizePolicy: read.oneOf("SHARED_SIZE_POLICY", ["sum", "reject"], "sum"),
       catalogTtlMs: read.int("CATALOG_TTL_MS", 30 * MINUTE, 0),
+      concurrency: read.int("SYNC_CONCURRENCY", 20, 1, 100),
+      resendAttempts: read.int("RESEND_ATTEMPTS", 3, 0, 100),
+      resendDelayMs: read.int("RESEND_DELAY_MS", 5 * SECOND, 0),
+      watchFile: read.oneOf("WATCH_FILE", ["true", "false"], "true") === "true",
     },
     statusPort: read.int("STATUS_PORT", 8080, 0, 65535),
     dataDir: read.text("DATA_DIR", "./data"),

@@ -20,6 +20,10 @@ const sync: SyncConfig = {
   duplicatePolicy: "reject",
   sharedSizePolicy: "sum",
   catalogTtlMs: 30 * MINUTE,
+  concurrency: 20,
+  resendAttempts: 0,
+  resendDelayMs: 5000,
+  watchFile: false,
 };
 
 const cards = [card(1, [[10, ["1000001"]], [11, ["1000002"]]]), card(2, [[20, ["1000003"]], [21, ["1000004", "1000005"]]])];
@@ -178,6 +182,48 @@ describe("StockSyncService", () => {
     assert.equal(report.mode, "fallback");
     assert.equal(report.status, "partial");
     assert.equal(report.error, "Stock file not found");
+  });
+
+  it("resends the whole file after an error until it goes through", async () => {
+    const writer = new RecordingWriter(new WbApiError(503, null), new WbApiError(503, null), []);
+    const { service } = setup("1000001;1\n1000003;3", { resendAttempts: 3 }, writer);
+    const report = await service.run();
+    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [
+      [10, 20],
+      [10, 20],
+      [10, 20],
+    ]);
+    assert.equal(report.attempts, 3);
+    assert.equal(report.status, "ok");
+    assert.deepEqual(report.failed, []);
+  });
+
+  it("stops resending after the configured attempts", async () => {
+    const writer = new RecordingWriter(new WbApiError(503, null), new WbApiError(503, null), new WbApiError(503, null));
+    const { service } = setup("1000001;1", { resendAttempts: 1 }, writer);
+    const report = await service.run();
+    assert.equal(writer.calls.length, 2);
+    assert.equal(report.attempts, 2);
+    assert.equal(report.status, "failed");
+  });
+
+  it("sends batches in parallel up to the thread limit", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const writer: StockWriter = {
+      updateStocks: async () => {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setImmediate(resolve));
+        inFlight--;
+        return [];
+      },
+    };
+    const file = ["1000001;1", "1000002;2", "1000003;3", "1000004;4"].join("\n");
+    const { service } = setup(file, { batchSize: 1, concurrency: 3 }, writer as RecordingWriter);
+    const report = await service.run();
+    assert.equal(peak, 3);
+    assert.equal(report.updated, 4);
   });
 
   it("plans without sending in dry run", async () => {

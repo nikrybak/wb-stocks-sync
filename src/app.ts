@@ -5,6 +5,7 @@ import { Logger } from "./logger/logger.ts";
 import { FsStockFileRepository } from "./repositories/stockFileRepository.ts";
 import { FileSyncReportRepository } from "./repositories/syncReportRepository.ts";
 import { CatalogService } from "./services/catalogService.ts";
+import { FileChangeWatcher } from "./services/fileWatcher.ts";
 import { Scheduler } from "./services/scheduler.ts";
 import { StockSyncService } from "./services/stockSyncService.ts";
 import { type Clock, IntervalRateLimiter, systemClock } from "./wb/rateLimiter.ts";
@@ -23,6 +24,7 @@ export class App {
   readonly sync: StockSyncService;
   readonly status: StatusServer;
   readonly scheduler: Scheduler;
+  readonly watcher: FileChangeWatcher;
   readonly #config: AppConfig;
   readonly #common: WbCommonApi;
   readonly #marketplace: WbMarketplaceApi;
@@ -56,6 +58,18 @@ export class App {
     );
     this.status = new StatusServer(reports);
     this.scheduler = new Scheduler(() => this.sync.run(), config.sync.intervalMs);
+    this.watcher = new FileChangeWatcher(config.sync.stockFilePath, () => this.scheduler.trigger());
+  }
+
+  start(): void {
+    this.scheduler.start();
+    if (this.#config.sync.watchFile) this.watcher.start();
+  }
+
+  async stop(): Promise<void> {
+    this.watcher.stop();
+    await this.scheduler.stop();
+    await this.status.close();
   }
 
   async preflight(): Promise<void> {

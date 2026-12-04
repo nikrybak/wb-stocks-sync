@@ -5,3 +5,4 @@ data/
 exchange/
 coverage/
 *.zip
+.idea/

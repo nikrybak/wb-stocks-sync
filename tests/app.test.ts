@@ -53,9 +53,22 @@ describe("App", () => {
     await assert.rejects(app.preflight(), /Warehouse 1 not found\. Available: 100001 \(Склад 2\), 100002 \(Основной склад\)/);
   });
 
-  it("builds with real dependencies", () => {
-    const app = new App(config("x"));
-    assert.ok(app.scheduler);
-    assert.ok(app.status);
+  it("starts the schedule and the file watcher and stops cleanly", async () => {
+    const file = join(dir, "watched.csv");
+    writeFileSync(file, "2000000000017;1");
+    const fake = wb();
+    const app = new App(config(file), { fetchFn: fake.fetch, clock: new FakeClock(Date.now()) });
+    await app.status.listen(0, "127.0.0.1");
+    app.start();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await app.stop();
+    assert.equal(fake.calls("PUT", "/api/v3/stocks/100002").length, 1);
+  });
+
+  it("does not watch the file when disabled", async () => {
+    const base = config("x");
+    const app = new App({ ...base, sync: { ...base.sync, watchFile: false } }, { fetchFn: wb().fetch, clock: new FakeClock() });
+    app.start();
+    await app.stop();
   });
 });

@@ -67,7 +67,7 @@ ${card("Не прошло", String(report.failed.length))}
 ${card("Проблемных строк", String(report.issues.length))}
 ${card("Файл выгрузки", report.source.missing ? "нет файла" : formatTime(report.source.modifiedAt))}
 </div>
-<p>Склад WB: ${report.warehouseId} · режим: ${escapeHtml(report.mode)} · строк в файле: ${report.rows} · файл: ${escapeHtml(report.source.path)}</p>
+<p>Склад WB: ${report.warehouseId} · режим: ${escapeHtml(report.mode)} · отправок файла: ${report.attempts} · строк в файле: ${report.rows} · файл: ${escapeHtml(report.source.path)}</p>
 <h2>Не прошло в WB (${report.failed.length})</h2>
 ${renderFailed(report.failed)}
 <h2>Проблемные строки файла (${report.issues.length})</h2>
