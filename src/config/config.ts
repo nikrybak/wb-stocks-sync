@@ -2,19 +2,22 @@ export type StalePolicy = "skip" | "fallback";
 export type DuplicatePolicy = "reject" | "last";
 export type SharedSizePolicy = "sum" | "reject";
 
-export interface WbConfig {
+export type WbConfig = {
   readonly token: string;
   readonly contentApiUrl: string;
   readonly marketplaceApiUrl: string;
   readonly commonApiUrl: string;
   readonly warehouseId: number;
   readonly batchSize: number;
-  readonly minIntervalMs: number;
+  readonly contentIntervalMs: number;
+  readonly marketplaceIntervalMs: number;
+  readonly commonIntervalMs: number;
+  readonly rateLimitMaxWaitMs: number;
   readonly requestTimeoutMs: number;
   readonly maxRetries: number;
-}
+};
 
-export interface SyncConfig {
+export type SyncConfig = {
   readonly stockFilePath: string;
   readonly intervalMs: number;
   readonly staleAfterMs: number;
@@ -22,15 +25,15 @@ export interface SyncConfig {
   readonly fallbackAmount: number;
   readonly duplicatePolicy: DuplicatePolicy;
   readonly sharedSizePolicy: SharedSizePolicy;
-  readonly catalogTtlMs: number;
+  readonly catalogFullReloadMs: number;
   readonly concurrency: number;
   readonly resendAttempts: number;
   readonly resendDelayMs: number;
   readonly watchFile: boolean;
   readonly fullSyncIntervalMs: number;
-}
+};
 
-export interface AppConfig {
+export type AppConfig = {
   readonly wb: WbConfig;
   readonly sync: SyncConfig;
   readonly statusPort: number;
@@ -38,7 +41,7 @@ export interface AppConfig {
   readonly logDir: string;
   readonly logLevel: LogLevelName;
   readonly logRetentionDays: number;
-}
+};
 
 export type LogLevelName = "debug" | "info" | "warn" | "error";
 
@@ -118,6 +121,7 @@ class EnvReader {
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 
 export function loadConfig(env: Env): AppConfig {
   const read = new EnvReader(env);
@@ -129,7 +133,10 @@ export function loadConfig(env: Env): AppConfig {
       commonApiUrl: read.url("WB_COMMON_API_URL"),
       warehouseId: read.int("WB_WAREHOUSE_ID", undefined, 1),
       batchSize: read.int("WB_BATCH_SIZE", 1000, 1, 1000),
-      minIntervalMs: read.int("WB_MIN_INTERVAL_MS", SECOND, 0),
+      contentIntervalMs: read.int("WB_CONTENT_INTERVAL_MS", 600, 0),
+      marketplaceIntervalMs: read.int("WB_MARKETPLACE_INTERVAL_MS", 1250, 0),
+      commonIntervalMs: read.int("WB_COMMON_INTERVAL_MS", SECOND, 0),
+      rateLimitMaxWaitMs: read.int("WB_RATE_LIMIT_MAX_WAIT_MS", 10 * MINUTE, 0),
       requestTimeoutMs: read.int("WB_REQUEST_TIMEOUT_MS", 30 * SECOND, 1000),
       maxRetries: read.int("WB_MAX_RETRIES", 5, 0, 20),
     },
@@ -141,7 +148,7 @@ export function loadConfig(env: Env): AppConfig {
       fallbackAmount: read.int("FALLBACK_AMOUNT", 1, 0),
       duplicatePolicy: read.oneOf("DUPLICATE_POLICY", ["reject", "last"], "reject"),
       sharedSizePolicy: read.oneOf("SHARED_SIZE_POLICY", ["sum", "reject"], "sum"),
-      catalogTtlMs: read.int("CATALOG_TTL_MS", 30 * MINUTE, 0),
+      catalogFullReloadMs: read.int("CATALOG_FULL_RELOAD_MS", 24 * HOUR, 0),
       concurrency: read.int("SYNC_CONCURRENCY", 20, 1, 100),
       resendAttempts: read.int("RESEND_ATTEMPTS", 3, 0, 100),
       resendDelayMs: read.int("RESEND_DELAY_MS", 5 * SECOND, 0),

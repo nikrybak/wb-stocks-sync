@@ -1,9 +1,9 @@
 import type { WbHttpClient } from "./wbHttpClient.ts";
 
-export interface SellerInfoDto {
+export type SellerInfoDto = {
   readonly name: string;
   readonly sid: string;
-}
+};
 
 export class WbCommonApi {
   readonly #http: WbHttpClient;

@@ -1,62 +1,69 @@
-export interface CardsCursorDto {
+export type CardsCursorDto = {
   readonly limit: number;
   readonly updatedAt?: string;
   readonly nmID?: number;
-}
+};
 
-export interface CardsListRequestDto {
+export type CardsListRequestDto = {
   readonly settings: {
+    readonly sort: { readonly ascending: boolean };
     readonly cursor: CardsCursorDto;
     readonly filter: { readonly withPhoto: number };
   };
-}
+};
 
-export interface CardSizeDto {
+export type TrashListRequestDto = {
+  readonly settings: {
+    readonly cursor: { readonly limit: number };
+  };
+};
+
+export type CardSizeDto = {
   readonly chrtID: number;
   readonly techSize?: string;
   readonly skus?: readonly string[];
-}
+};
 
-export interface CardDto {
+export type CardDto = {
   readonly nmID: number;
   readonly vendorCode?: string;
   readonly sizes?: readonly CardSizeDto[];
-}
+};
 
-export interface CardsListResponseDto {
+export type CardsListResponseDto = {
   readonly cards: readonly CardDto[];
   readonly cursor: {
     readonly updatedAt?: string;
     readonly nmID?: number;
     readonly total: number;
   };
-}
+};
 
-export interface WarehouseDto {
+export type WarehouseDto = {
   readonly id: number;
   readonly name: string;
   readonly officeId?: number;
   readonly isDeleting?: boolean;
-}
+};
 
-export interface StockItemDto {
+export type StockItemDto = {
   readonly chrtId: number;
   readonly amount: number;
-}
+};
 
-export interface UpdateStocksRequestDto {
+export type UpdateStocksRequestDto = {
   readonly stocks: readonly StockItemDto[];
-}
+};
 
-export interface StockErrorDto {
+export type StockErrorDto = {
   readonly code?: string;
   readonly message?: string;
   readonly data?: unknown;
-}
+};
 
-export interface ApiErrorDto {
+export type ApiErrorDto = {
   readonly code?: string;
   readonly message?: string;
   readonly title?: string;
   readonly detail?: string;
-}
+};

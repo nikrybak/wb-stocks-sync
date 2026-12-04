@@ -46,6 +46,14 @@ describe("App", () => {
     assert.deepEqual(fake.calls("PUT", "/api/v3/stocks/100002")[0]?.body, { stocks: [{ chrtId: 10, amount: 12 }] });
     const saved = JSON.parse(readFileSync(join(dir, "data", "reports.json"), "utf8")) as unknown[];
     assert.equal(saved.length, 1);
+    assert.deepEqual(
+      app.limits().map((gate) => [gate.name, gate.intervalMs, gate.requests]),
+      [
+        ["content", 600, 1],
+        ["marketplace", 1250, 2],
+        ["common", 1000, 1],
+      ],
+    );
   });
 
   it("fails preflight with the list of warehouses when the id is wrong", async () => {

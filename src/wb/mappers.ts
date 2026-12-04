@@ -1,16 +1,16 @@
 import type { StockUpdate } from "../domain/types.ts";
 import type { CardDto, StockErrorDto, UpdateStocksRequestDto } from "./dto.ts";
 
-export interface CatalogSize {
+export type CatalogSize = {
   readonly chrtId: number;
   readonly barcodes: readonly string[];
-}
+};
 
-export interface StockItemError {
+export type StockItemError = {
   readonly chrtId: number;
   readonly code: string;
   readonly message: string;
-}
+};
 
 export function toCatalogSizes(cards: readonly CardDto[]): CatalogSize[] {
   return cards.flatMap((card) =>

@@ -2,15 +2,20 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Logger } from "../logger/logger.ts";
 import type { SyncReportRepository } from "../repositories/syncReportRepository.ts";
+import type { GateState } from "../wb/apiGate.ts";
 import { renderStatusPage } from "./statusPage.ts";
+
+export type LimitsSource = () => readonly GateState[];
 
 export class StatusServer {
   readonly #reports: SyncReportRepository;
+  readonly #limits: LimitsSource;
   readonly #log = Logger.get();
   readonly #server: Server;
 
-  constructor(reports: SyncReportRepository) {
+  constructor(reports: SyncReportRepository, limits: LimitsSource = () => []) {
     this.#reports = reports;
+    this.#limits = limits;
     this.#server = createServer((request, response) => {
       this.#handle(request.method ?? "GET", request.url ?? "/")
         .then(({ status, type, body }) => {
@@ -44,8 +49,9 @@ export class StatusServer {
     const path = new URL(url, "http://localhost").pathname;
     if (path === "/health") return { status: 200, type: "application/json", body: '{"status":"ok"}' };
     const history = await this.#reports.history();
-    if (path === "/api/status") return { status: 200, type: "application/json", body: JSON.stringify({ last: history[0] ?? null, history }) };
-    if (path === "/") return { status: 200, type: "text/html; charset=utf-8", body: renderStatusPage(history) };
+    const limits = this.#limits();
+    if (path === "/api/status") return { status: 200, type: "application/json", body: JSON.stringify({ last: history[0] ?? null, limits, history }) };
+    if (path === "/") return { status: 200, type: "text/html; charset=utf-8", body: renderStatusPage(history, limits) };
     return { status: 404, type: "text/plain; charset=utf-8", body: "Not found" };
   }
 }

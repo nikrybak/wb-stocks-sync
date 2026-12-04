@@ -7,10 +7,10 @@ export interface CatalogLookup {
   barcodesOf(chrtId: number): readonly string[];
 }
 
-export interface Resolution {
+export type Resolution = {
   readonly updates: StockUpdate[];
   readonly issues: RowIssue[];
-}
+};
 
 export function resolveUpdates(
   records: readonly StockRecord[],

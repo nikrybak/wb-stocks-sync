@@ -1,4 +1,6 @@
 import type { FailedUpdate, RowIssue, SyncReport } from "../domain/types.ts";
+import type { GateState } from "../wb/apiGate.ts";
+import type { HoldReason } from "../wb/retryPolicy.ts";
 
 const ISSUE_LABELS: Readonly<Record<RowIssue["reason"], string>> = {
   malformed_line: "Битая строка",
@@ -7,6 +9,13 @@ const ISSUE_LABELS: Readonly<Record<RowIssue["reason"], string>> = {
   duplicate_conflict: "Баркод повторяется с другим остатком",
   unknown_barcode: "Баркода нет в карточках WB",
   barcode_conflict: "Несколько баркодов одного размера",
+};
+
+const HOLD_LABELS: Readonly<Record<HoldReason, string>> = {
+  quota_exhausted: "квота исчерпана",
+  rate_limited: "429, штраф WB",
+  server_error: "ошибка сервера WB",
+  network_error: "сеть",
 };
 
 const STATUS_LABELS: Readonly<Record<SyncReport["status"], string>> = {
@@ -25,7 +34,7 @@ export function escapeHtml(value: unknown): string {
     .replaceAll("'", "&#39;");
 }
 
-export function renderStatusPage(history: readonly SyncReport[]): string {
+export function renderStatusPage(history: readonly SyncReport[], limits: readonly GateState[] = []): string {
   const last = history[0];
   return `<!doctype html>
 <html lang="ru">
@@ -49,6 +58,8 @@ td,th{border:1px solid #e3e3e8;padding:6px 8px;text-align:left;vertical-align:to
 <body>
 <h1>Синхронизация остатков Wildberries</h1>
 ${last === undefined ? "<p>Проходов ещё не было</p>" : renderLast(last)}
+<h2>Лимиты WB</h2>
+${renderLimits(limits)}
 <h2>История проходов</h2>
 ${renderHistory(history)}
 </body>
@@ -115,4 +126,13 @@ function card(title: string, value: string): string {
 function formatTime(iso: string | null): string {
   if (iso === null) return "-";
   return escapeHtml(new Date(iso).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }));
+}
+
+function renderLimits(limits: readonly GateState[]): string {
+  if (limits.length === 0) return "<p>Нет данных</p>";
+  const rows = limits.map((gate) => {
+    const hold = gate.heldUntil === null || gate.holdReason === null ? "свободно" : `<span class="alarm">до ${formatTime(gate.heldUntil)}: ${HOLD_LABELS[gate.holdReason]}</span>`;
+    return `<tr><td>${escapeHtml(gate.name)}</td><td>${hold}</td><td>${gate.queued}</td><td>${gate.busy ? "да" : "нет"}</td><td>${gate.requests}</td><td>${gate.holds.rate_limited}</td><td>${gate.holds.quota_exhausted}</td><td>${gate.holds.server_error + gate.holds.network_error}</td><td>${gate.intervalMs}</td></tr>`;
+  });
+  return `<table><tr><th>API</th><th>Состояние</th><th>В очереди</th><th>Запрос в работе</th><th>Запросов</th><th>429</th><th>Квота</th><th>Сбои</th><th>Интервал, мс</th></tr>${rows.join("")}</table>`;
 }

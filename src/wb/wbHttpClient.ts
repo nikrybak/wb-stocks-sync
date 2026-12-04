@@ -1,6 +1,8 @@
 import { Logger } from "../logger/logger.ts";
+import { type Clock, systemClock } from "../shared/clock.ts";
+import type { ApiGate } from "./apiGate.ts";
 import type { ApiErrorDto } from "./dto.ts";
-import { type Clock, IntervalRateLimiter, systemClock } from "./rateLimiter.ts";
+import { type AttemptOutcome, canRetry, holdAfter, type RetryBudget, type RetryLimits, spend } from "./retryPolicy.ts";
 
 export type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 export type HttpMethod = "GET" | "POST" | "PUT";
@@ -10,15 +12,15 @@ export interface HttpResult<T> {
   readonly body: T;
 }
 
-export interface WbHttpClientOptions {
+export type WbHttpClientOptions = {
   readonly baseUrl: string;
   readonly token: string;
   readonly timeoutMs: number;
-  readonly maxRetries: number;
-  readonly limiter: IntervalRateLimiter;
+  readonly limits: RetryLimits;
+  readonly gate: ApiGate;
   readonly fetchFn?: FetchFn;
   readonly clock?: Clock;
-}
+};
 
 export class WbApiError extends Error {
   readonly status: number;
@@ -35,8 +37,21 @@ export class WbApiError extends Error {
   }
 }
 
-const BASE_BACKOFF_MS = 1000;
-const MAX_BACKOFF_MS = 30_000;
+type Attempt = {
+  readonly outcome: AttemptOutcome;
+  readonly body: unknown;
+};
+
+type RequestSpec = {
+  readonly method: HttpMethod;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: unknown;
+  readonly payload: string | undefined;
+};
+
+const SUCCESS_MIN = 200;
+const SUCCESS_MAX = 299;
 
 export class WbHttpClient {
   readonly #options: WbHttpClientOptions;
@@ -63,62 +78,79 @@ export class WbHttpClient {
   }
 
   async request<T>(method: HttpMethod, path: string, body?: unknown, accept: readonly number[] = []): Promise<HttpResult<T>> {
-    const url = `${this.#options.baseUrl}${path}`;
     const headers: Record<string, string> = { Authorization: this.#options.token, Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const spec: RequestSpec = {
+      method,
+      url: `${this.#options.baseUrl}${path}`,
+      headers,
+      body: body ?? null,
+      payload: body === undefined ? undefined : JSON.stringify(body),
+    };
 
+    let budget: RetryBudget = { failures: 0, rateLimitWaitedMs: 0 };
     for (let attempt = 0; ; attempt++) {
-      await this.#options.limiter.acquire();
-      this.#log.info("wb.request", { method, url, attempt, headers, body: body ?? null });
-      const started = this.#clock.now();
-      let response: Response;
-      try {
-        response = await this.#fetch(url, {
-          method,
-          headers,
-          ...(payload === undefined ? {} : { body: payload }),
-          signal: AbortSignal.timeout(this.#options.timeoutMs),
-        });
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.#log.warn("wb.network_error", { method, url, attempt, reason, durationMs: this.#clock.now() - started });
-        if (attempt >= this.#options.maxRetries) throw new WbApiError(0, null, `Network error: ${reason}`);
-        await this.#clock.sleep(this.#backoff(attempt));
-        continue;
+      const { outcome, body: answer, hold } = await this.#attemptThroughGate(spec, attempt, budget.failures);
+      if (outcome.kind === "response" && (isSuccess(outcome.status) || accept.includes(outcome.status))) {
+        return { status: outcome.status, body: answer as T };
       }
-
-      const text = await response.text();
-      const parsed = parseBody(text);
-      this.#log.info("wb.response", {
-        method,
-        url,
-        attempt,
-        status: response.status,
-        durationMs: this.#clock.now() - started,
-        headers: Object.fromEntries(response.headers),
-        body: parsed,
-      });
-
-      if (response.ok || accept.includes(response.status)) return { status: response.status, body: parsed as T };
-
-      const retriable = response.status === 429 || response.status >= 500;
-      if (!retriable || attempt >= this.#options.maxRetries) throw new WbApiError(response.status, parsed);
-
-      const waitMs = response.status === 429 ? this.#retryAfter(response.headers, attempt) : this.#backoff(attempt);
-      this.#options.limiter.pause(waitMs);
-      this.#log.warn("wb.retry", { method, url, attempt, status: response.status, waitMs });
+      if (!canRetry(hold, budget, this.#options.limits)) {
+        if (outcome.kind === "network") throw new WbApiError(0, null, `Network error: ${outcome.reason}`);
+        throw new WbApiError(outcome.status, answer);
+      }
+      budget = spend(budget, hold);
     }
   }
 
-  #retryAfter(headers: Headers, attempt: number): number {
-    const seconds = Number(headers.get("x-ratelimit-retry") ?? headers.get("retry-after"));
-    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : this.#backoff(attempt);
+  async #attemptThroughGate(spec: RequestSpec, attempt: number, failures: number) {
+    const { gate } = this.#options;
+    const release = await gate.acquire();
+    try {
+      const result = await this.#attempt(spec, attempt);
+      const hold = holdAfter(result.outcome, failures);
+      if (hold !== null) {
+        const until = gate.hold(hold.reason, hold.ms);
+        this.#log.warn("wb.hold", { api: gate.name, method: spec.method, url: spec.url, attempt, reason: hold.reason, waitMs: hold.ms, until });
+      }
+      return { ...result, hold };
+    } finally {
+      release();
+    }
   }
 
-  #backoff(attempt: number): number {
-    return Math.min(BASE_BACKOFF_MS * 2 ** attempt, MAX_BACKOFF_MS);
+  async #attempt(spec: RequestSpec, attempt: number): Promise<Attempt> {
+    const { method, url, headers, body, payload } = spec;
+    this.#log.info("wb.request", { method, url, attempt, headers, body });
+    const started = this.#clock.now();
+    let response: Response;
+    try {
+      response = await this.#fetch(url, {
+        method,
+        headers,
+        ...(payload === undefined ? {} : { body: payload }),
+        signal: AbortSignal.timeout(this.#options.timeoutMs),
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.#log.warn("wb.network_error", { method, url, attempt, reason, durationMs: this.#clock.now() - started });
+      return { outcome: { kind: "network", reason }, body: null };
+    }
+    const answer = parseBody(await response.text());
+    this.#log.info("wb.response", {
+      method,
+      url,
+      attempt,
+      status: response.status,
+      durationMs: this.#clock.now() - started,
+      headers: Object.fromEntries(response.headers),
+      body: answer,
+    });
+    return { outcome: { kind: "response", status: response.status, headers: response.headers }, body: answer };
   }
+}
+
+function isSuccess(status: number): boolean {
+  return status >= SUCCESS_MIN && status <= SUCCESS_MAX;
 }
 
 function parseBody(text: string): unknown {

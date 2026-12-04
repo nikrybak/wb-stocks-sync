@@ -8,17 +8,18 @@ import { CatalogService } from "./services/catalogService.ts";
 import { FileChangeWatcher } from "./services/fileWatcher.ts";
 import { Scheduler } from "./services/scheduler.ts";
 import { StockSyncService } from "./services/stockSyncService.ts";
-import { type Clock, IntervalRateLimiter, systemClock } from "./wb/rateLimiter.ts";
+import { type Clock, systemClock } from "./shared/clock.ts";
+import { ApiGate, type GateState } from "./wb/apiGate.ts";
 import { WbCommonApi } from "./wb/wbCommonApi.ts";
 import { WbContentApi } from "./wb/wbContentApi.ts";
 import { type FetchFn, WbHttpClient } from "./wb/wbHttpClient.ts";
 import { WbMarketplaceApi } from "./wb/wbMarketplaceApi.ts";
 
-export interface AppDeps {
+export type AppDeps = {
   readonly fetchFn?: FetchFn;
   readonly clock?: Clock;
   readonly dryRun?: boolean;
-}
+};
 
 export class App {
   readonly sync: StockSyncService;
@@ -28,37 +29,46 @@ export class App {
   readonly #config: AppConfig;
   readonly #common: WbCommonApi;
   readonly #marketplace: WbMarketplaceApi;
+  readonly #gates: readonly ApiGate[];
   readonly #log = Logger.get();
 
   constructor(config: AppConfig, deps: AppDeps = {}) {
     this.#config = config;
     const clock = deps.clock ?? systemClock;
-    const client = (baseUrl: string) =>
+    const content = new ApiGate("content", config.wb.contentIntervalMs, clock);
+    const marketplace = new ApiGate("marketplace", config.wb.marketplaceIntervalMs, clock);
+    const common = new ApiGate("common", config.wb.commonIntervalMs, clock);
+    this.#gates = [content, marketplace, common];
+    const client = (baseUrl: string, gate: ApiGate) =>
       new WbHttpClient({
         baseUrl,
         token: config.wb.token,
         timeoutMs: config.wb.requestTimeoutMs,
-        maxRetries: config.wb.maxRetries,
-        limiter: new IntervalRateLimiter(config.wb.minIntervalMs, clock),
+        limits: { maxRetries: config.wb.maxRetries, rateLimitMaxWaitMs: config.wb.rateLimitMaxWaitMs },
+        gate,
         clock,
         ...(deps.fetchFn === undefined ? {} : { fetchFn: deps.fetchFn }),
       });
-    this.#common = new WbCommonApi(client(config.wb.commonApiUrl));
-    this.#marketplace = new WbMarketplaceApi(client(config.wb.marketplaceApiUrl));
+    this.#common = new WbCommonApi(client(config.wb.commonApiUrl, common));
+    this.#marketplace = new WbMarketplaceApi(client(config.wb.marketplaceApiUrl, marketplace));
     const reports = new FileSyncReportRepository(join(config.dataDir, "reports.json"));
     this.sync = new StockSyncService(
       {
         files: new FsStockFileRepository(config.sync.stockFilePath),
-        catalog: new CatalogService(new WbContentApi(client(config.wb.contentApiUrl)), config.sync.catalogTtlMs, clock),
+        catalog: new CatalogService(new WbContentApi(client(config.wb.contentApiUrl, content)), config.sync.catalogFullReloadMs, clock),
         writer: this.#marketplace,
         reports,
         clock,
       },
       { ...config.sync, warehouseId: config.wb.warehouseId, batchSize: config.wb.batchSize, dryRun: deps.dryRun === true },
     );
-    this.status = new StatusServer(reports);
+    this.status = new StatusServer(reports, () => this.limits());
     this.scheduler = new Scheduler(() => this.sync.run(), config.sync.intervalMs);
     this.watcher = new FileChangeWatcher(config.sync.stockFilePath, () => this.scheduler.trigger());
+  }
+
+  limits(): GateState[] {
+    return this.#gates.map((gate) => gate.state());
   }
 
   start(): void {

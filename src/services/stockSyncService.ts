@@ -15,7 +15,7 @@ import type { StockFileRepository } from "../repositories/stockFileRepository.ts
 import type { SyncReportRepository } from "../repositories/syncReportRepository.ts";
 import { parseStockFile } from "../stockFile/stockFileParser.ts";
 import type { StockItemError } from "../wb/mappers.ts";
-import type { Clock } from "../wb/rateLimiter.ts";
+import type { Clock } from "../shared/clock.ts";
 import { WbApiError } from "../wb/wbHttpClient.ts";
 import type { CatalogService } from "./catalogService.ts";
 
@@ -23,36 +23,36 @@ export interface StockWriter {
   updateStocks(warehouseId: number, updates: readonly StockUpdate[]): Promise<StockItemError[]>;
 }
 
-export interface StockSyncDeps {
+export type StockSyncDeps = {
   readonly files: StockFileRepository;
   readonly catalog: CatalogService;
   readonly writer: StockWriter;
   readonly reports: SyncReportRepository;
   readonly clock: Clock;
-}
+};
 
-export interface StockSyncOptions extends SyncConfig {
+export type StockSyncOptions = SyncConfig & {
   readonly warehouseId: number;
   readonly batchSize: number;
   readonly dryRun?: boolean;
-}
+};
 
-interface Plan {
+type Plan = {
   readonly mode: SyncMode;
   readonly rows: number;
   readonly updates: readonly StockUpdate[];
   readonly issues: readonly RowIssue[];
   readonly skipReason: string | null;
-}
+};
 
-interface Delivery {
+type Delivery = {
   readonly sent: number;
   readonly unchanged: number;
   readonly fullSync: boolean;
   readonly updated: number;
   readonly failed: readonly FailedUpdate[];
   readonly attempts: number;
-}
+};
 
 const NOTHING_SENT: Delivery = { sent: 0, unchanged: 0, fullSync: false, updated: 0, failed: [], attempts: 0 };
 

@@ -19,7 +19,7 @@ const sync: SyncConfig = {
   fallbackAmount: 1,
   duplicatePolicy: "reject",
   sharedSizePolicy: "sum",
-  catalogTtlMs: 30 * MINUTE,
+  catalogFullReloadMs: 30 * MINUTE,
   concurrency: 20,
   resendAttempts: 0,
   resendDelayMs: 5000,
@@ -51,9 +51,9 @@ function setup(content: string | null, options: Partial<StockSyncOptions> = {}, 
   const clock = new FakeClock(NOW);
   const files = new MemoryStockFiles(content === null ? null : { content, modifiedAt: new Date(NOW - ageMs) });
   const reports = new MemoryReports();
-  const listAllCards = options.stockFilePath === "broken" ? () => Promise.reject(new Error("content api down")) : async () => cards;
+  const listCardsChangedSince = options.stockFilePath === "broken" ? () => Promise.reject(new Error("content api down")) : async () => ({ cards, position: null });
   const service = new StockSyncService(
-    { files, catalog: new CatalogService({ listAllCards }, MINUTE, clock), writer, reports, clock },
+    { files, catalog: new CatalogService({ listCardsChangedSince, listTrashedCards: async () => [] }, MINUTE, clock), writer, reports, clock },
     { ...sync, warehouseId: 100002, batchSize: 1000, ...options },
   );
   return { service, writer, reports, clock, files };
@@ -300,7 +300,7 @@ describe("StockSyncService", () => {
     const service = new StockSyncService(
       {
         files: { path: "x", read: () => Promise.reject("disk") },
-        catalog: new CatalogService({ listAllCards: async () => [] }, 0, clock),
+        catalog: new CatalogService({ listCardsChangedSince: async () => ({ cards: [], position: null }), listTrashedCards: async () => [] }, 0, clock),
         writer: new RecordingWriter(),
         reports: new MemoryReports(),
         clock,

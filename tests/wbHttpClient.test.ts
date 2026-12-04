@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { IntervalRateLimiter } from "../src/wb/rateLimiter.ts";
+import { ApiGate } from "../src/wb/apiGate.ts";
 import { WbApiError, WbHttpClient } from "../src/wb/wbHttpClient.ts";
 import { captureLogs, FakeClock, FakeWb, reply } from "./support/fakes.ts";
 import type { MemorySink } from "../src/logger/logger.ts";
@@ -12,8 +12,8 @@ function client(wb: FakeWb, clock: FakeClock, maxRetries = 3) {
     baseUrl: "https://wb.test",
     token: TOKEN,
     timeoutMs: 1000,
-    maxRetries,
-    limiter: new IntervalRateLimiter(0, clock),
+    limits: { maxRetries, rateLimitMaxWaitMs: 60_000 },
+    gate: new ApiGate("test", 0, clock),
     fetchFn: wb.fetch,
     clock,
   });
@@ -58,6 +58,29 @@ describe("WbHttpClient", () => {
     assert.equal(result.status, 200);
     assert.equal(wb.requests.length, 2);
     assert.deepEqual(clock.sleeps, [2000]);
+  });
+
+  it("keeps waiting out WB blocks beyond the error retry budget", async () => {
+    const blocked = reply(429, { title: "too many requests" }, { "X-Ratelimit-Retry": "20" });
+    const wb = new FakeWb().on("GET", "/x", blocked, blocked, blocked, reply(200, { ok: true }));
+    const result = await client(wb, clock, 0).get("/x");
+    assert.deepEqual(result.body, { ok: true });
+    assert.deepEqual(clock.sleeps, [20_000, 20_000, 20_000]);
+    assert.equal(logs.entries().filter((entry) => entry.message === "wb.hold").length, 3);
+  });
+
+  it("gives up on a block longer than the wait budget", async () => {
+    const wb = new FakeWb().always("GET", "/x", reply(429, { title: "too many requests" }, { "X-Ratelimit-Retry": "61" }));
+    await assert.rejects(client(wb, clock).get("/x"), { status: 429, code: "HTTP_429" });
+    assert.equal(wb.requests.length, 1);
+  });
+
+  it("waits for the quota reset before the next request", async () => {
+    const wb = new FakeWb().always("GET", "/x", reply(200, [], { "X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "3" }));
+    const http = client(wb, clock);
+    await http.get("/x");
+    await http.get("/x");
+    assert.deepEqual(clock.sleeps, [3000]);
   });
 
   it("backs off exponentially on server errors", async () => {
@@ -112,8 +135,8 @@ describe("WbHttpClient", () => {
       baseUrl: "https://wb.test",
       token: TOKEN,
       timeoutMs: 1000,
-      maxRetries: 0,
-      limiter: new IntervalRateLimiter(0, clock),
+      limits: { maxRetries: 0, rateLimitMaxWaitMs: 0 },
+      gate: new ApiGate("test", 0, clock),
       fetchFn: () => Promise.reject("boom"),
       clock,
     });
@@ -125,8 +148,8 @@ describe("WbHttpClient", () => {
       baseUrl: "http://127.0.0.1:1",
       token: TOKEN,
       timeoutMs: 1000,
-      maxRetries: 0,
-      limiter: new IntervalRateLimiter(0, clock),
+      limits: { maxRetries: 0, rateLimitMaxWaitMs: 0 },
+      gate: new ApiGate("test", 0, clock),
     });
     await assert.rejects(real.get("/x"), { status: 0 });
   });

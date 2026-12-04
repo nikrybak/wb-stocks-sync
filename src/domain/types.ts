@@ -6,53 +6,53 @@ export type IssueReason =
   | "unknown_barcode"
   | "barcode_conflict";
 
-export interface StockRecord {
+export type StockRecord = {
   readonly barcode: string;
   readonly amount: number;
   readonly line: number;
-}
+};
 
-export interface RowIssue {
+export type RowIssue = {
   readonly line: number;
   readonly barcode: string;
   readonly raw: string;
   readonly reason: IssueReason;
-}
+};
 
-export interface ParsedStockFile {
+export type ParsedStockFile = {
   readonly rows: number;
   readonly records: readonly StockRecord[];
   readonly issues: readonly RowIssue[];
-}
+};
 
-export interface StockUpdate {
+export type StockUpdate = {
   readonly chrtId: number;
   readonly amount: number;
   readonly barcodes: readonly string[];
-}
+};
 
-export interface FailedUpdate extends StockUpdate {
+export type FailedUpdate = StockUpdate & {
   readonly code: string;
   readonly message: string;
-}
+};
 
-export interface StockFileSnapshot {
+export type StockFileSnapshot = {
   readonly content: string;
   readonly modifiedAt: Date;
-}
+};
 
 export type SyncStatus = "ok" | "partial" | "failed" | "skipped";
 export type SyncMode = "file" | "fallback" | "none";
 
-export interface SourceState {
+export type SourceState = {
   readonly path: string;
   readonly modifiedAt: string | null;
   readonly ageMs: number | null;
   readonly missing: boolean;
   readonly stale: boolean;
-}
+};
 
-export interface SyncReport {
+export type SyncReport = {
   readonly startedAt: string;
   readonly finishedAt: string;
   readonly status: SyncStatus;
@@ -69,4 +69,4 @@ export interface SyncReport {
   readonly failed: readonly FailedUpdate[];
   readonly issues: readonly RowIssue[];
   readonly error: string | null;
-}
+};

@@ -2,7 +2,7 @@ import type { StockFileSnapshot, SyncReport } from "../../src/domain/types.ts";
 import { Logger, MemorySink } from "../../src/logger/logger.ts";
 import type { StockFileRepository } from "../../src/repositories/stockFileRepository.ts";
 import type { SyncReportRepository } from "../../src/repositories/syncReportRepository.ts";
-import type { Clock } from "../../src/wb/rateLimiter.ts";
+import type { Clock } from "../../src/shared/clock.ts";
 import type { FetchFn } from "../../src/wb/wbHttpClient.ts";
 
 export class FakeClock implements Clock {
@@ -23,13 +23,13 @@ export class FakeClock implements Clock {
   }
 }
 
-export interface RecordedRequest {
+export type RecordedRequest = {
   readonly method: string;
   readonly url: string;
   readonly path: string;
   readonly headers: Record<string, string>;
   readonly body: unknown;
-}
+};
 
 export type Reply = { status: number; body?: unknown; headers?: Record<string, string> } | Error;
 export type Handler = (request: RecordedRequest) => Reply;

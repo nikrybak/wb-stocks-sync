@@ -47,6 +47,20 @@ describe("renderStatusPage", () => {
     assert.match(html, /Не прошло в WB \(0\)<\/h2>\n<p>Нет<\/p>/);
   });
 
+  it("shows WB blocks, queues and counters per API", () => {
+    const holds = { quota_exhausted: 2, rate_limited: 1, server_error: 1, network_error: 1 };
+    const html = renderStatusPage(
+      [report],
+      [
+        { name: "marketplace", intervalMs: 1250, queued: 3, busy: true, requests: 9, heldUntil: "2026-12-05T10:01:00.000Z", holdReason: "rate_limited", holds },
+        { name: "content", intervalMs: 600, queued: 0, busy: false, requests: 4, heldUntil: null, holdReason: null, holds },
+      ],
+    );
+    assert.match(html, /<td>marketplace<\/td><td><span class="alarm">до 05\.12\.2026, 13:01:00: 429, штраф WB<\/span><\/td><td>3<\/td><td>да<\/td><td>9<\/td><td>1<\/td><td>2<\/td><td>2<\/td><td>1250<\/td>/);
+    assert.match(html, /<td>content<\/td><td>свободно<\/td><td>0<\/td><td>нет<\/td>/);
+    assert.match(renderStatusPage([report]), /Лимиты WB<\/h2>\n<p>Нет данных<\/p>/);
+  });
+
   it("marks a dry run", () => {
     assert.match(renderStatusPage([{ ...report, dryRun: true, status: "skipped" }]), /Пробный проход: в WB ничего не отправлено, к отправке 2900/);
   });

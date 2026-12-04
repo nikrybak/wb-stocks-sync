@@ -1,10 +1,12 @@
 import { Logger } from "../logger/logger.ts";
+import type { Clock } from "../shared/clock.ts";
 import type { CardDto } from "../wb/dto.ts";
 import { type CatalogSize, toCatalogSizes } from "../wb/mappers.ts";
-import type { Clock } from "../wb/rateLimiter.ts";
+import type { CardChanges, CardsPosition } from "../wb/wbContentApi.ts";
 
 export interface CardSource {
-  listAllCards(): Promise<CardDto[]>;
+  listCardsChangedSince(position: CardsPosition | null): Promise<CardChanges>;
+  listTrashedCards(): Promise<CardDto[]>;
 }
 
 export class Catalog {
@@ -37,27 +39,62 @@ export class Catalog {
 
 export class CatalogService {
   readonly #source: CardSource;
-  readonly #ttlMs: number;
+  readonly #fullReloadMs: number;
   readonly #clock: Clock;
   readonly #log = Logger.get();
-  #cached: { catalog: Catalog; loadedAt: number } | undefined;
+  readonly #cards = new Map<number, CardDto>();
+  #position: CardsPosition | null = null;
+  #catalog: Catalog | undefined;
+  #loadedAt = 0;
 
-  constructor(source: CardSource, ttlMs: number, clock: Clock) {
+  constructor(source: CardSource, fullReloadMs: number, clock: Clock) {
     this.#source = source;
-    this.#ttlMs = ttlMs;
+    this.#fullReloadMs = fullReloadMs;
     this.#clock = clock;
   }
 
   async get(): Promise<Catalog> {
-    const cached = this.#cached;
-    if (cached !== undefined && this.#clock.now() - cached.loadedAt < this.#ttlMs) return cached.catalog;
-    return this.refresh();
+    const current = this.#catalog;
+    if (current === undefined) return this.#loadAll();
+    if (this.#clock.now() - this.#loadedAt >= this.#fullReloadMs) return this.#keepOnFailure(current, "catalog.reload_failed", () => this.#loadAll());
+    return this.#keepOnFailure(current, "catalog.changes_failed", () => this.#applyChanges(current));
   }
 
-  async refresh(): Promise<Catalog> {
-    const catalog = new Catalog(toCatalogSizes(await this.#source.listAllCards()));
-    this.#cached = { catalog, loadedAt: this.#clock.now() };
-    this.#log.info("catalog.loaded", { sizes: catalog.size });
+  async #loadAll(): Promise<Catalog> {
+    const startedAt = this.#clock.now();
+    const { cards, position } = await this.#source.listCardsChangedSince(null);
+    this.#cards.clear();
+    for (const card of cards) this.#cards.set(card.nmID, card);
+    this.#position = position;
+    this.#loadedAt = startedAt;
+    const catalog = this.#rebuild();
+    this.#log.info("catalog.loaded", { cards: this.#cards.size, sizes: catalog.size });
     return catalog;
+  }
+
+  async #applyChanges(current: Catalog): Promise<Catalog> {
+    const changes = await this.#source.listCardsChangedSince(this.#position);
+    const trashed = await this.#source.listTrashedCards();
+    const removed = trashed.filter((card) => this.#cards.delete(card.nmID)).length;
+    for (const card of changes.cards) this.#cards.set(card.nmID, card);
+    this.#position = changes.position;
+    if (changes.cards.length === 0 && removed === 0) return current;
+    const catalog = this.#rebuild();
+    this.#log.info("catalog.changed", { changed: changes.cards.length, removed, cards: this.#cards.size, sizes: catalog.size });
+    return catalog;
+  }
+
+  async #keepOnFailure(current: Catalog, event: string, load: () => Promise<Catalog>): Promise<Catalog> {
+    try {
+      return await load();
+    } catch (error) {
+      this.#log.warn(event, { error: error instanceof Error ? error.message : String(error), sizes: current.size });
+      return current;
+    }
+  }
+
+  #rebuild(): Catalog {
+    this.#catalog = new Catalog(toCatalogSizes([...this.#cards.values()]));
+    return this.#catalog;
   }
 }

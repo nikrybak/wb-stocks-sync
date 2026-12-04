@@ -16,7 +16,11 @@ describe("loadConfig", () => {
     assert.equal(config.wb.contentApiUrl, "https://content.example");
     assert.equal(config.wb.warehouseId, 100002);
     assert.equal(config.wb.batchSize, 1000);
-    assert.equal(config.wb.minIntervalMs, 1000);
+    assert.equal(config.wb.contentIntervalMs, 600);
+    assert.equal(config.wb.marketplaceIntervalMs, 1250);
+    assert.equal(config.wb.commonIntervalMs, 1000);
+    assert.equal(config.wb.rateLimitMaxWaitMs, 600_000);
+    assert.equal(config.sync.catalogFullReloadMs, 86_400_000);
     assert.equal(config.sync.intervalMs, 60_000);
     assert.equal(config.sync.staleAfterMs, 3_600_000);
     assert.equal(config.sync.stalePolicy, "fallback");

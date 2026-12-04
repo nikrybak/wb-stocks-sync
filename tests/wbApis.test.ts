@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { IntervalRateLimiter } from "../src/wb/rateLimiter.ts";
+import { ApiGate } from "../src/wb/apiGate.ts";
 import { WbCommonApi } from "../src/wb/wbCommonApi.ts";
 import { WbContentApi } from "../src/wb/wbContentApi.ts";
 import { WbHttpClient } from "../src/wb/wbHttpClient.ts";
@@ -13,8 +13,8 @@ function http(wb: FakeWb) {
     baseUrl: "https://wb.test",
     token: "t",
     timeoutMs: 1000,
-    maxRetries: 0,
-    limiter: new IntervalRateLimiter(0, clock),
+    limits: { maxRetries: 0, rateLimitMaxWaitMs: 0 },
+    gate: new ApiGate("test", 0, clock),
     fetchFn: wb.fetch,
     clock,
   });
@@ -23,28 +23,45 @@ function http(wb: FakeWb) {
 describe("WbContentApi", () => {
   beforeEach(() => void captureLogs());
 
-  it("walks the cursor until the last page and drops repeated cards", async () => {
+  const LIST = "/content/v2/get/cards/list";
+  const listBody = (cursor: object) => ({ settings: { sort: { ascending: true }, cursor, filter: { withPhoto: -1 } } });
+
+  it("walks the change feed from the start and returns the last position", async () => {
     const firstPage = Array.from({ length: 100 }, (_, index) => card(index + 1, [[1000 + index, [`B${index}`]]]));
     const wb = new FakeWb().on(
       "POST",
-      "/content/v2/get/cards/list",
+      LIST,
       reply(200, { cards: firstPage, cursor: { updatedAt: "2026-12-01T00:00:00Z", nmID: 100, total: 100 } }),
-      reply(200, { cards: [card(100, [[1099, ["B99"]]]), card(101, [[2000, ["C"]]])], cursor: { total: 2 } }),
+      reply(200, { cards: [card(101, [[2000, ["C"]]])], cursor: { updatedAt: "2026-12-02T00:00:00Z", nmID: 101, total: 1 } }),
     );
-    const cards = await new WbContentApi(http(wb)).listAllCards();
-    assert.equal(cards.length, 101);
-    const calls = wb.calls("POST", "/content/v2/get/cards/list");
-    assert.deepEqual(calls[0]?.body, { settings: { cursor: { limit: 100 }, filter: { withPhoto: -1 } } });
-    assert.deepEqual(calls[1]?.body, {
-      settings: { cursor: { limit: 100, updatedAt: "2026-12-01T00:00:00Z", nmID: 100 }, filter: { withPhoto: -1 } },
-    });
+    const changes = await new WbContentApi(http(wb)).listCardsChangedSince(null);
+    assert.equal(changes.cards.length, 101);
+    assert.deepEqual(changes.position, { updatedAt: "2026-12-02T00:00:00Z", nmID: 101 });
+    const calls = wb.calls("POST", LIST);
+    assert.deepEqual(calls[0]?.body, listBody({ limit: 100 }));
+    assert.deepEqual(calls[1]?.body, listBody({ limit: 100, updatedAt: "2026-12-01T00:00:00Z", nmID: 100 }));
+  });
+
+  it("asks only for cards changed after the position and keeps it when nothing changed", async () => {
+    const position = { updatedAt: "2026-12-04T16:31:37Z", nmID: 7 };
+    const wb = new FakeWb().on("POST", LIST, reply(200, { cards: [], cursor: { ...position, total: 0 } }));
+    const changes = await new WbContentApi(http(wb)).listCardsChangedSince(position);
+    assert.deepEqual(changes, { cards: [], position });
+    assert.deepEqual(wb.calls("POST", LIST)[0]?.body, listBody({ limit: 100, ...position }));
   });
 
   it("stops when a full page has no cursor", async () => {
     const page = Array.from({ length: 100 }, (_, index) => card(index + 1, []));
-    const wb = new FakeWb().always("POST", "/content/v2/get/cards/list", reply(200, { cards: page, cursor: { total: 100 } }));
-    assert.equal((await new WbContentApi(http(wb)).listAllCards()).length, 100);
+    const wb = new FakeWb().always("POST", LIST, reply(200, { cards: page, cursor: { total: 100 } }));
+    const changes = await new WbContentApi(http(wb)).listCardsChangedSince(null);
+    assert.deepEqual([changes.cards.length, changes.position], [100, null]);
     assert.equal(wb.requests.length, 1);
+  });
+
+  it("reads the trash", async () => {
+    const wb = new FakeWb().on("POST", "/content/v2/get/cards/trash", reply(200, { cards: [card(5, [])], cursor: { total: 1 } }));
+    assert.deepEqual((await new WbContentApi(http(wb)).listTrashedCards()).map((item) => item.nmID), [5]);
+    assert.deepEqual(wb.requests[0]?.body, { settings: { cursor: { limit: 100 } } });
   });
 });
 
