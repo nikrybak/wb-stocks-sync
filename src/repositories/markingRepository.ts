@@ -25,7 +25,7 @@ export class FileMarkingCodeSource implements MarkingCodeSource {
     try {
       const content = await readFile(this.path, "utf8");
       return content
-        .replace(/^﻿/, "")
+        .replace(/^\uFEFF/, "")
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter((line) => line !== "");

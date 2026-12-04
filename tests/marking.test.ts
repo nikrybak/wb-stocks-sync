@@ -26,7 +26,7 @@ class FakeOrders implements OrderSource {
   failList: unknown = null;
 
   listNewOrders(): Promise<NewOrder[]> {
-    if (this.failList !== null) return Promise.reject(this.failList as Error);
+    if (this.failList !== null) return Promise.reject(this.failList);
     return Promise.resolve(this.newOrders);
   }
 
@@ -184,7 +184,7 @@ describe("marking files", () => {
 
   it("reads codes line by line and treats a missing file as empty", async () => {
     const path = join(dir, "codes.txt");
-    await writeFile(path, `﻿${MAIN_CODE}\r\n\n ${OTHER_CODE} \n`);
+    await writeFile(path, `\uFEFF${MAIN_CODE}\r\n\n ${OTHER_CODE} \n`);
     assert.deepEqual(await new FileMarkingCodeSource(path).codes(), [MAIN_CODE, OTHER_CODE]);
     assert.deepEqual(await new FileMarkingCodeSource(join(dir, "none.txt")).codes(), []);
     await assert.rejects(new FileMarkingCodeSource(dir).codes());

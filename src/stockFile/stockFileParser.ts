@@ -11,7 +11,7 @@ export function parseStockFile(content: string, duplicatePolicy: DuplicatePolicy
   const issues: RowIssue[] = [];
   const byKey = new Map<string, StockRecord>();
   const conflicted = new Set<string>();
-  const lines = content.replace(/^﻿/, "").split(/\r?\n/);
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
   let rows = 0;
 
   lines.forEach((rawLine, index) => {
