@@ -149,7 +149,14 @@ describe("StockSyncService", () => {
     );
     assert.equal(report.updated, 2);
     assert.deepEqual(report.failed, [
-      { chrtId: 11, amount: 2, barcodes: ["1000002"], code: "NotFound", message: "size not found" },
+      {
+        warehouseId: 100002,
+        chrtId: 11,
+        amount: 2,
+        barcodes: ["1000002"],
+        code: "NotFound",
+        message: "size not found",
+      },
     ]);
     assert.equal(report.status, "partial");
   });

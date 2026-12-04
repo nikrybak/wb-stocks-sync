@@ -14,6 +14,7 @@ export interface StockReader {
 }
 
 export type StockMismatch = {
+  readonly warehouseId: number;
   readonly chrtId: number;
   readonly barcodes: readonly string[];
   readonly expected: number;
@@ -30,22 +31,23 @@ export type VerifyReport = {
 export class StockVerifier {
   readonly #planner: StockPlanner;
   readonly #reader: StockReader;
-  readonly #warehouseId: number;
   readonly #log = Logger.get();
 
-  constructor(planner: StockPlanner, reader: StockReader, warehouseId: number) {
+  constructor(planner: StockPlanner, reader: StockReader) {
     this.#planner = planner;
     this.#reader = reader;
-    this.#warehouseId = warehouseId;
   }
 
   async run(): Promise<VerifyReport> {
     const plan = await this.#planner.plan();
-    const inWb = await this.#reader.getStocks(
-      this.#warehouseId,
-      plan.updates.map((update) => update.chrtId),
-    );
-    const mismatches = plan.updates.flatMap((update) => mismatchOf(update, inWb.get(update.chrtId) ?? 0));
+    const mismatches: StockMismatch[] = [];
+    for (const [warehouseId, updates] of Map.groupBy(plan.updates, (update) => update.warehouseId)) {
+      const inWb = await this.#reader.getStocks(
+        warehouseId,
+        updates.map((update) => update.chrtId),
+      );
+      mismatches.push(...updates.flatMap((update) => mismatchOf(update, inWb.get(update.chrtId) ?? 0)));
+    }
     const report: VerifyReport = {
       mode: plan.mode,
       checked: plan.updates.length,
@@ -67,5 +69,13 @@ export class StockVerifier {
 
 function mismatchOf(update: StockUpdate, actual: number): StockMismatch[] {
   if (update.amount === actual) return [];
-  return [{ chrtId: update.chrtId, barcodes: update.barcodes, expected: update.amount, actual }];
+  return [
+    {
+      warehouseId: update.warehouseId,
+      chrtId: update.chrtId,
+      barcodes: update.barcodes,
+      expected: update.amount,
+      actual,
+    },
+  ];
 }

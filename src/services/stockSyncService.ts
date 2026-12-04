@@ -1,4 +1,4 @@
-import type { SyncConfig } from "~/config";
+import type { SyncConfig, WarehouseMapping } from "~/config";
 import {
   fallbackUpdates,
   resolveUpdates,
@@ -6,6 +6,7 @@ import {
   type RowIssue,
   type SourceState,
   type StockFileSnapshot,
+  type StockRecord,
   type StockUpdate,
   type SyncMode,
   type SyncReport,
@@ -33,6 +34,7 @@ export type StockSyncDeps = {
 
 export type StockSyncOptions = SyncConfig & {
   readonly warehouseId: number;
+  readonly warehouses?: readonly WarehouseMapping[];
   readonly batchSize: number;
   readonly dryRun?: boolean;
 };
@@ -60,7 +62,7 @@ export class StockSyncService {
   readonly #deps: StockSyncDeps;
   readonly #options: StockSyncOptions;
   readonly #log = Logger.get();
-  readonly #inWb = new Map<number, number>();
+  readonly #inWb = new Map<string, number>();
   #lastFullSyncAt: number | null = null;
 
   constructor(deps: StockSyncDeps, options: StockSyncOptions) {
@@ -113,22 +115,48 @@ export class StockSyncService {
       const catalog = await this.#deps.catalog.get();
       return {
         ...emptyPlan("fallback"),
-        updates: fallbackUpdates(catalog, this.#options.fallbackAmount),
+        updates: this.warehouseIds().flatMap((id) => fallbackUpdates(catalog, this.#options.fallbackAmount, id)),
         skipReason: reason,
       };
     }
     const parsed = parseStockFile(snapshot.content, this.#options.duplicatePolicy);
     const catalog = await this.#deps.catalog.get();
-    const resolved = resolveUpdates(parsed.records, catalog, this.#options.sharedSizePolicy);
-    const issues = [...parsed.issues, ...resolved.issues].sort((a, b) => a.line - b.line);
-    return { mode: "file", rows: parsed.rows, updates: resolved.updates, issues, skipReason: null };
+    const updates: StockUpdate[] = [];
+    const issues: RowIssue[] = [...parsed.issues];
+    for (const [name, records] of groupByWarehouse(parsed.records)) {
+      const warehouseId = this.#warehouseIdOf(name);
+      if (warehouseId === undefined) {
+        issues.push(...records.map((record) => unknownWarehouse(record)));
+        continue;
+      }
+      const resolved = resolveUpdates(records, catalog, this.#options.sharedSizePolicy, warehouseId);
+      updates.push(...resolved.updates);
+      issues.push(...resolved.issues);
+    }
+    return {
+      mode: "file",
+      rows: parsed.rows,
+      updates,
+      issues: issues.sort((a, b) => a.line - b.line),
+      skipReason: null,
+    };
+  }
+
+  warehouseIds(): number[] {
+    return [...new Set([this.#options.warehouseId, ...(this.#options.warehouses ?? []).map((item) => item.id)])];
+  }
+
+  #warehouseIdOf(name: string): number | undefined {
+    if (name === "") return this.#options.warehouseId;
+    const wanted = name.toLowerCase();
+    return (this.#options.warehouses ?? []).find((item) => item.name.toLowerCase() === wanted)?.id;
   }
 
   async #deliverChanges(updates: readonly StockUpdate[]): Promise<Delivery> {
     const startedAt = this.#deps.clock.now();
     const fullSync =
       this.#lastFullSyncAt === null || startedAt - this.#lastFullSyncAt >= this.#options.fullSyncIntervalMs;
-    const changed = fullSync ? updates : updates.filter((update) => this.#inWb.get(update.chrtId) !== update.amount);
+    const changed = fullSync ? updates : updates.filter((update) => this.#inWb.get(keyOf(update)) !== update.amount);
     const unchanged = updates.length - changed.length;
     if (this.#options.dryRun === true) return { ...NOTHING_SENT, sent: changed.length, unchanged, fullSync };
     if (changed.length === 0) return { ...NOTHING_SENT, unchanged };
@@ -161,18 +189,20 @@ export class StockSyncService {
 
   async #deliver(updates: readonly StockUpdate[]): Promise<FailedUpdate[]> {
     const failed = await this.#sendInParallel(updates);
-    const failedIds = new Set(failed.map((item) => item.chrtId));
+    const failedKeys = new Set(failed.map((item) => keyOf(item)));
     for (const update of updates) {
-      if (failedIds.has(update.chrtId)) this.#inWb.delete(update.chrtId);
-      else this.#inWb.set(update.chrtId, update.amount);
+      if (failedKeys.has(keyOf(update))) this.#inWb.delete(keyOf(update));
+      else this.#inWb.set(keyOf(update), update.amount);
     }
     return failed;
   }
 
   async #sendInParallel(updates: readonly StockUpdate[]): Promise<FailedUpdate[]> {
     const batches: (readonly StockUpdate[])[] = [];
-    for (let offset = 0; offset < updates.length; offset += this.#options.batchSize) {
-      batches.push(updates.slice(offset, offset + this.#options.batchSize));
+    for (const group of Map.groupBy(updates, (update) => update.warehouseId).values()) {
+      for (let offset = 0; offset < group.length; offset += this.#options.batchSize) {
+        batches.push(group.slice(offset, offset + this.#options.batchSize));
+      }
     }
     const results: FailedUpdate[][] = [];
     let next = 0;
@@ -187,11 +217,12 @@ export class StockSyncService {
 
   async #sendBatch(batch: readonly StockUpdate[]): Promise<FailedUpdate[]> {
     const rejected = new Map<number, FailedUpdate>();
+    const warehouseId = batch[0]?.warehouseId ?? this.#options.warehouseId;
     let pending = batch;
     for (let attempt = 0; attempt < 2 && pending.length > 0; attempt++) {
       let errors: StockItemError[];
       try {
-        errors = await this.#deps.writer.updateStocks(this.#options.warehouseId, pending);
+        errors = await this.#deps.writer.updateStocks(warehouseId, pending);
       } catch (error) {
         const { code, message } = describe(error);
         for (const update of pending) rejected.set(update.chrtId, { ...update, code, message });
@@ -252,6 +283,23 @@ export class StockSyncService {
   #isoNow(): string {
     return new Date(this.#deps.clock.now()).toISOString();
   }
+}
+
+function keyOf(update: StockUpdate): string {
+  return `${update.warehouseId}:${update.chrtId}`;
+}
+
+function groupByWarehouse(records: readonly StockRecord[]): Map<string, StockRecord[]> {
+  return Map.groupBy(records, (record) => record.warehouse);
+}
+
+function unknownWarehouse(record: StockRecord): RowIssue {
+  return {
+    line: record.line,
+    barcode: record.barcode,
+    raw: `${record.barcode};${record.warehouse};${record.amount}`,
+    reason: "unknown_warehouse",
+  };
 }
 
 function emptyPlan(mode: SyncMode): SyncPlan {

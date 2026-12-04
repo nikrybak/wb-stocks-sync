@@ -5,10 +5,12 @@ export type IssueReason =
   | "amount_too_large"
   | "duplicate_conflict"
   | "unknown_barcode"
-  | "barcode_conflict";
+  | "barcode_conflict"
+  | "unknown_warehouse";
 
 export type StockRecord = {
   readonly barcode: string;
+  readonly warehouse: string;
   readonly amount: number;
   readonly line: number;
 };
@@ -27,6 +29,7 @@ export type ParsedStockFile = {
 };
 
 export type StockUpdate = {
+  readonly warehouseId: number;
   readonly chrtId: number;
   readonly amount: number;
   readonly barcodes: readonly string[];

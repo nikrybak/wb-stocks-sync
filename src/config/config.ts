@@ -4,12 +4,18 @@ export type StalePolicy = "skip" | "fallback";
 export type DuplicatePolicy = "reject" | "last";
 export type SharedSizePolicy = "sum" | "reject";
 
+export type WarehouseMapping = {
+  readonly name: string;
+  readonly id: number;
+};
+
 export type WbConfig = {
   readonly token: string;
   readonly contentApiUrl: string;
   readonly marketplaceApiUrl: string;
   readonly commonApiUrl: string;
   readonly warehouseId: number;
+  readonly warehouses: readonly WarehouseMapping[];
   readonly batchSize: number;
   readonly contentIntervalMs: number;
   readonly marketplaceIntervalMs: number;
@@ -35,9 +41,15 @@ export type SyncConfig = {
   readonly fullSyncIntervalMs: number;
 };
 
+export type MarkingConfig = {
+  readonly codesPath: string;
+  readonly ordersPollMs: number;
+};
+
 export type AppConfig = {
   readonly wb: WbConfig;
   readonly sync: SyncConfig;
+  readonly marking: MarkingConfig;
   readonly statusPort: number;
   readonly dataDir: string;
   readonly logDir: string;
@@ -119,6 +131,20 @@ class EnvReader {
   text(name: string, fallback: string): string {
     return this.#raw(name) ?? fallback;
   }
+
+  warehouses(name: string): WarehouseMapping[] {
+    const value = this.#raw(name);
+    if (value === undefined) return [];
+    const pairs = value.split(",").map((pair) => pair.split("=").map((part) => part.trim()));
+    const valid = pairs.every(
+      ([warehouse, id]) => warehouse !== undefined && warehouse !== "" && /^\d+$/.test(id ?? "") && Number(id) > 0,
+    );
+    if (!valid) {
+      this.problems.push(`${name} must look like name=id,name=id`);
+      return [];
+    }
+    return pairs.map(([warehouse, id]) => ({ name: warehouse ?? "", id: Number(id) }));
+  }
 }
 
 const SECOND = 1000;
@@ -134,6 +160,7 @@ export function loadConfig(env: Env): AppConfig {
       marketplaceApiUrl: read.url("WB_MARKETPLACE_API_URL"),
       commonApiUrl: read.url("WB_COMMON_API_URL"),
       warehouseId: read.int("WB_WAREHOUSE_ID", undefined, 1),
+      warehouses: read.warehouses("WB_WAREHOUSES"),
       batchSize: read.int("WB_BATCH_SIZE", 1000, 1, 1000),
       contentIntervalMs: read.int("WB_CONTENT_INTERVAL_MS", 600, 0),
       marketplaceIntervalMs: read.int("WB_MARKETPLACE_INTERVAL_MS", SECOND, 0),
@@ -156,6 +183,10 @@ export function loadConfig(env: Env): AppConfig {
       resendDelayMs: read.int("RESEND_DELAY_MS", 5 * SECOND, 0),
       watchFile: read.oneOf("WATCH_FILE", ["true", "false"], "true") === "true",
       fullSyncIntervalMs: read.int("FULL_SYNC_INTERVAL_MS", 10 * MINUTE, 0),
+    },
+    marking: {
+      codesPath: read.text("MARKING_CODES_PATH", "./exchange/коды_маркировки.txt"),
+      ordersPollMs: read.int("ORDERS_POLL_MS", 10 * SECOND, 0),
     },
     statusPort: read.int("STATUS_PORT", 8380, 0, 65535),
     dataDir: read.text("DATA_DIR", "./data"),

@@ -13,7 +13,7 @@ describe("mappers", () => {
   });
 
   it("builds the stocks request with chrtId and amount only", () => {
-    assert.deepEqual(toUpdateStocksRequest([{ chrtId: 10, amount: 3, barcodes: ["A"] }]), {
+    assert.deepEqual(toUpdateStocksRequest([{ warehouseId: 7, chrtId: 10, amount: 3, barcodes: ["A"] }]), {
       stocks: [{ chrtId: 10, amount: 3 }],
     });
   });
@@ -38,7 +38,11 @@ describe("mappers", () => {
 
   it("reads per-item errors from an array body", () => {
     const errors = toStockItemErrors([
-      { code: "NotFound", message: "no such size", data: [{ chrtId: 10, amount: 3 }, { chrtId: "bad" }] },
+      {
+        code: "NotFound",
+        message: "no such size",
+        data: [{ chrtId: 10, amount: 3 }, { chrtId: "bad" }],
+      },
       { code: "Other", data: { chrtId: 11 } },
     ]);
     assert.deepEqual(errors, [

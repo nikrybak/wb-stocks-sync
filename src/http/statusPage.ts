@@ -1,4 +1,4 @@
-import type { FailedUpdate, RowIssue, SyncReport } from "~/domain";
+import type { FailedUpdate, MarkingReport, RowIssue, SyncReport } from "~/domain";
 import type { GateState, HoldReason } from "~/wb";
 
 const ISSUE_LABELS: Readonly<Record<RowIssue["reason"], string>> = {
@@ -9,6 +9,7 @@ const ISSUE_LABELS: Readonly<Record<RowIssue["reason"], string>> = {
   duplicate_conflict: "Баркод повторяется с другим остатком",
   unknown_barcode: "Баркода нет в карточках WB",
   barcode_conflict: "Несколько баркодов одного размера",
+  unknown_warehouse: "Склад не указан в WB_WAREHOUSES",
 };
 
 const HOLD_LABELS: Readonly<Record<HoldReason, string>> = {
@@ -34,7 +35,11 @@ export function escapeHtml(value: unknown): string {
     .replaceAll("'", "&#39;");
 }
 
-export function renderStatusPage(history: readonly SyncReport[], limits: readonly GateState[] = []): string {
+export function renderStatusPage(
+  history: readonly SyncReport[],
+  limits: readonly GateState[] = [],
+  marking: MarkingReport | null = null,
+): string {
   const last = history[0];
   return `<!doctype html>
 <html lang="ru">
@@ -59,6 +64,8 @@ p.warn{border:1px solid #d4a72c;background:#fff8c5;border-radius:10px;padding:12
 <body>
 <h1>Синхронизация остатков Wildberries</h1>
 ${last === undefined ? "<p>Проходов ещё не было</p>" : renderLast(last)}
+<h2>Маркировка Честного знака</h2>
+${renderMarking(marking)}
 <h2>Лимиты WB</h2>
 ${renderLimits(limits)}
 <h2>История проходов</h2>
@@ -134,6 +141,25 @@ function card(title: string, value: string): string {
 function formatTime(iso: string | null): string {
   if (iso === null) return "-";
   return escapeHtml(new Date(iso).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }));
+}
+
+function renderMarking(marking: MarkingReport | null): string {
+  if (marking === null) return "<p>Заданий ещё не проверяли</p>";
+  const error = marking.error === null ? "" : `<p class="alarm">${escapeHtml(marking.error)}</p>`;
+  const marked = marking.marked
+    .map(
+      (item) =>
+        `<tr><td>${item.orderId}</td><td>${escapeHtml(item.article)}</td><td class="ok">код передан</td><td>${escapeHtml(item.code)}</td></tr>`,
+    )
+    .join("");
+  const waiting = marking.waiting
+    .map(
+      (item) =>
+        `<tr><td>${item.orderId}</td><td>${escapeHtml(item.article)}</td><td class="failed">ждёт код</td><td>${escapeHtml(item.reason)}</td></tr>`,
+    )
+    .join("");
+  return `${error}<p>Проверено: ${formatTime(marking.checkedAt)} · новых заданий: ${marking.newOrders} · свободных кодов: ${marking.codesLeft}</p>
+<table><tr><th>Задание</th><th>Артикул</th><th>Состояние</th><th>Код или причина</th></tr>${marked}${waiting}</table>`;
 }
 
 function renderLimits(limits: readonly GateState[]): string {

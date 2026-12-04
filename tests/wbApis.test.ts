@@ -83,7 +83,9 @@ describe("WbMarketplaceApi", () => {
 
   it("puts stocks by chrtId into the warehouse", async () => {
     const wb = new FakeWb().on("PUT", "/api/v3/stocks/7", reply(204));
-    const errors = await new WbMarketplaceApi(http(wb)).updateStocks(7, [{ chrtId: 1, amount: 2, barcodes: ["A"] }]);
+    const errors = await new WbMarketplaceApi(http(wb)).updateStocks(7, [
+      { warehouseId: 7, chrtId: 1, amount: 2, barcodes: ["A"] },
+    ]);
     assert.deepEqual(errors, []);
     assert.deepEqual(wb.requests[0]?.body, { stocks: [{ chrtId: 1, amount: 2 }] });
   });
@@ -116,7 +118,9 @@ describe("WbMarketplaceApi", () => {
       "/api/v3/stocks/7",
       reply(409, [{ code: "NotFound", message: "m", data: [{ chrtId: 1 }] }]),
     );
-    const errors = await new WbMarketplaceApi(http(wb)).updateStocks(7, [{ chrtId: 1, amount: 2, barcodes: [] }]);
+    const errors = await new WbMarketplaceApi(http(wb)).updateStocks(7, [
+      { warehouseId: 7, chrtId: 1, amount: 2, barcodes: [] },
+    ]);
     assert.deepEqual(errors, [{ chrtId: 1, code: "NotFound", message: "m" }]);
   });
 

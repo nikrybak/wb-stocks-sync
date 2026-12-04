@@ -17,6 +17,7 @@ export function resolveUpdates(
   records: readonly StockRecord[],
   catalog: CatalogLookup,
   policy: SharedSizePolicy,
+  warehouseId: number,
 ): Resolution {
   const issues: RowIssue[] = [];
   const groups = new Map<number, StockRecord[]>();
@@ -41,14 +42,14 @@ export function resolveUpdates(
       issues.push(...group.map((record) => toIssue(record, "amount_too_large")));
       continue;
     }
-    updates.push({ chrtId, amount, barcodes: group.map((record) => record.barcode) });
+    updates.push({ warehouseId, chrtId, amount, barcodes: group.map((record) => record.barcode) });
   }
 
   return { updates, issues: issues.sort((a, b) => a.line - b.line) };
 }
 
-export function fallbackUpdates(catalog: CatalogLookup, amount: number): StockUpdate[] {
-  return catalog.chrtIds().map((chrtId) => ({ chrtId, amount, barcodes: catalog.barcodesOf(chrtId) }));
+export function fallbackUpdates(catalog: CatalogLookup, amount: number, warehouseId: number): StockUpdate[] {
+  return catalog.chrtIds().map((chrtId) => ({ warehouseId, chrtId, amount, barcodes: catalog.barcodesOf(chrtId) }));
 }
 
 function toIssue(record: StockRecord, reason: RowIssue["reason"]): RowIssue {

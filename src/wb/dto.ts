@@ -63,6 +63,35 @@ export type StocksReadResponseDto = {
   readonly stocks?: readonly StockItemDto[];
 };
 
+export type OrderDto = {
+  readonly id: number;
+  readonly article?: string;
+  readonly skus?: readonly string[];
+  readonly warehouseId: number;
+  readonly requiredMeta?: readonly string[];
+};
+
+export type NewOrdersResponseDto = {
+  readonly orders?: readonly OrderDto[];
+};
+
+export type OrderStatusesRequestDto = {
+  readonly orders: readonly number[];
+};
+
+export type OrderStatusDto = {
+  readonly id: number;
+  readonly supplierStatus?: string;
+};
+
+export type OrderStatusesResponseDto = {
+  readonly orders?: readonly OrderStatusDto[];
+};
+
+export type SgtinRequestDto = {
+  readonly sgtins: readonly string[];
+};
+
 export type StockErrorDto = {
   readonly code?: string;
   readonly message?: string;

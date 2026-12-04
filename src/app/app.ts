@@ -3,8 +3,20 @@ import { join } from "node:path";
 import type { AppConfig } from "~/config";
 import { StatusServer } from "~/http";
 import { Logger } from "~/logger";
-import { FileSyncReportRepository, FsStockFileRepository } from "~/repositories";
-import { CatalogService, FileChangeWatcher, Scheduler, StockSyncService, StockVerifier } from "~/services";
+import {
+  FileMarkingCodeSource,
+  FileMarkingLedger,
+  FileSyncReportRepository,
+  FsStockFileRepository,
+} from "~/repositories";
+import {
+  CatalogService,
+  FileChangeWatcher,
+  OrderMarkingService,
+  Scheduler,
+  StockSyncService,
+  StockVerifier,
+} from "~/services";
 import { systemClock, type Clock } from "~/shared";
 import { ApiGate, WbCommonApi, WbContentApi, WbHttpClient, WbMarketplaceApi, type FetchFn, type GateState } from "~/wb";
 
@@ -17,6 +29,8 @@ export type AppDeps = {
 export class App {
   readonly sync: StockSyncService;
   readonly verifier: StockVerifier;
+  readonly marking: OrderMarkingService;
+  readonly markingScheduler: Scheduler;
   readonly status: StatusServer;
   readonly scheduler: Scheduler;
   readonly watcher: FileChangeWatcher;
@@ -61,12 +75,24 @@ export class App {
       {
         ...config.sync,
         warehouseId: config.wb.warehouseId,
+        warehouses: config.wb.warehouses,
         batchSize: config.wb.batchSize,
         dryRun: deps.dryRun === true,
       },
     );
-    this.verifier = new StockVerifier(this.sync, this.#marketplace, config.wb.warehouseId);
-    this.status = new StatusServer(reports, () => this.limits());
+    this.verifier = new StockVerifier(this.sync, this.#marketplace);
+    this.marking = new OrderMarkingService({
+      orders: this.#marketplace,
+      codes: new FileMarkingCodeSource(config.marking.codesPath),
+      ledger: new FileMarkingLedger(join(config.dataDir, "marking.json")),
+      clock,
+    });
+    this.markingScheduler = new Scheduler(() => this.marking.run(), Math.max(config.marking.ordersPollMs, 1));
+    this.status = new StatusServer(
+      reports,
+      () => this.limits(),
+      () => this.marking.last(),
+    );
     this.scheduler = new Scheduler(() => this.sync.run(), config.sync.intervalMs);
     this.watcher = new FileChangeWatcher(config.sync.stockFilePath, () => {
       this.scheduler.trigger();
@@ -79,23 +105,27 @@ export class App {
 
   start(): void {
     this.scheduler.start();
+    if (this.#config.marking.ordersPollMs > 0) this.markingScheduler.start();
     if (this.#config.sync.watchFile) this.watcher.start();
   }
 
   async stop(): Promise<void> {
     this.watcher.stop();
     await this.scheduler.stop();
+    await this.markingScheduler.stop();
     await this.status.close();
   }
 
   async preflight(): Promise<void> {
     const seller = await this.#common.sellerInfo();
     const warehouses = await this.#marketplace.listWarehouses();
-    const warehouse = warehouses.find((item) => item.id === this.#config.wb.warehouseId);
-    if (warehouse === undefined) {
+    const wanted = this.sync.warehouseIds();
+    const missing = wanted.filter((id) => !warehouses.some((item) => item.id === id));
+    if (missing.length > 0) {
       const known = warehouses.map((item) => `${item.id} (${item.name})`).join(", ");
-      throw new Error(`Warehouse ${this.#config.wb.warehouseId} not found. Available: ${known}`);
+      throw new Error(`Warehouse ${missing.join(", ")} not found. Available: ${known}`);
     }
-    this.#log.info("preflight.ok", { seller: seller.name, warehouse: warehouse.name, warehouseId: warehouse.id });
+    const names = warehouses.filter((item) => wanted.includes(item.id)).map((item) => `${item.id} (${item.name})`);
+    this.#log.info("preflight.ok", { seller: seller.name, warehouses: names });
   }
 }

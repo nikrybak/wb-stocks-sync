@@ -9,8 +9,8 @@ describe("parseStockFile", () => {
     const parsed = parseStockFile("﻿баркод;остаток\r\n2000000000001;5\r\n\r\n2000000000002; 0 \r\n", "reject");
     assert.equal(parsed.rows, 2);
     assert.deepEqual(parsed.records, [
-      { barcode: "2000000000001", amount: 5, line: 2 },
-      { barcode: "2000000000002", amount: 0, line: 4 },
+      { barcode: "2000000000001", warehouse: "", amount: 5, line: 2 },
+      { barcode: "2000000000002", warehouse: "", amount: 0, line: 4 },
     ]);
     assert.deepEqual(parsed.issues, []);
   });
@@ -57,7 +57,7 @@ describe("parseStockFile", () => {
   });
 
   it("reports malformed lines and barcodes", () => {
-    const parsed = parseStockFile("h;h\n2000000000001;1;2\nABC;3\n2000000000002", "reject");
+    const parsed = parseStockFile("h;h\n2000000000001;1;2;3\nABC;3\n2000000000002", "reject");
     assert.deepEqual(
       parsed.issues.map((issue) => issue.reason),
       ["malformed_line", "invalid_barcode", "malformed_line"],
@@ -66,7 +66,7 @@ describe("parseStockFile", () => {
 
   it("merges equal duplicates silently", () => {
     const parsed = parseStockFile("h;h\n2000000000001;5\n2000000000001;5", "reject");
-    assert.deepEqual(parsed.records, [{ barcode: "2000000000001", amount: 5, line: 3 }]);
+    assert.deepEqual(parsed.records, [{ barcode: "2000000000001", warehouse: "", amount: 5, line: 3 }]);
     assert.deepEqual(parsed.issues, []);
   });
 
@@ -83,7 +83,7 @@ describe("parseStockFile", () => {
 
   it("can take the last value of a conflicting duplicate", () => {
     const parsed = parseStockFile("h;h\n2000000000001;145\n2000000000001;185", "last");
-    assert.deepEqual(parsed.records, [{ barcode: "2000000000001", amount: 185, line: 3 }]);
+    assert.deepEqual(parsed.records, [{ barcode: "2000000000001", warehouse: "", amount: 185, line: 3 }]);
     assert.equal(parsed.issues.length, 1);
   });
 

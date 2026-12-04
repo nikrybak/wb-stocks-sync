@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import type { MarkingReport } from "~/domain";
 import { Logger } from "~/logger";
 import type { SyncReportRepository } from "~/repositories";
 import type { GateState } from "~/wb";
@@ -8,6 +9,7 @@ import type { GateState } from "~/wb";
 import { renderStatusPage } from ".";
 
 export type LimitsSource = () => readonly GateState[];
+export type MarkingSource = () => MarkingReport | null;
 
 const PORT_ATTEMPTS = 50;
 const MAX_PORT = 65_535;
@@ -21,12 +23,14 @@ const BUSY = new Set(["EADDRINUSE", "EACCES"]);
 export class StatusServer {
   readonly #reports: SyncReportRepository;
   readonly #limits: LimitsSource;
+  readonly #marking: MarkingSource;
   readonly #log = Logger.get();
   readonly #server: Server;
 
-  constructor(reports: SyncReportRepository, limits: LimitsSource = () => []) {
+  constructor(reports: SyncReportRepository, limits: LimitsSource = () => [], marking: MarkingSource = () => null) {
     this.#reports = reports;
     this.#limits = limits;
+    this.#marking = marking;
     this.#server = createServer((request, response) => {
       this.#handle(request.method ?? "GET", request.url ?? "/")
         .then(({ status, type, body }) => {
@@ -99,13 +103,15 @@ export class StatusServer {
     if (path === "/health") return { status: 200, type: "application/json", body: '{"status":"ok"}' };
     const history = await this.#reports.history();
     const limits = this.#limits();
+    const marking = this.#marking();
     if (path === "/api/status")
       return {
         status: 200,
         type: "application/json",
-        body: JSON.stringify({ last: history[0] ?? null, limits, history }),
+        body: JSON.stringify({ last: history[0] ?? null, limits, marking, history }),
       };
-    if (path === "/") return { status: 200, type: "text/html; charset=utf-8", body: renderStatusPage(history, limits) };
+    if (path === "/")
+      return { status: 200, type: "text/html; charset=utf-8", body: renderStatusPage(history, limits, marking) };
     return { status: 404, type: "text/plain; charset=utf-8", body: "Not found" };
   }
 }

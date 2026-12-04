@@ -26,7 +26,7 @@ const report: SyncReport = {
   fullSync: true,
   updated: 2899,
   attempts: 1,
-  failed: [{ chrtId: 7, amount: 3, barcodes: ["111", "222"], code: "NotFound", message: "<b>bad</b>" }],
+  failed: [{ warehouseId: 7, chrtId: 7, amount: 3, barcodes: ["111", "222"], code: "NotFound", message: "<b>bad</b>" }],
   issues: [{ line: 199, barcode: "4623967982486", raw: "4623967982486;", reason: "invalid_amount" }],
   error: null,
 };
