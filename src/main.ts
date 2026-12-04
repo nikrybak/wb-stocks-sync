@@ -6,7 +6,7 @@ import { ConsoleSink, DailyFileSink, Logger } from "./logger/logger.ts";
 async function main(): Promise<number> {
   if (existsSync(".env")) process.loadEnvFile(".env");
   const config = loadConfig(process.env);
-  const log = Logger.configure([new ConsoleSink(), new DailyFileSink(config.logDir)], config.logLevel);
+  const log = Logger.configure([new ConsoleSink(), new DailyFileSink(config.logDir, config.logRetentionDays)], config.logLevel);
   const dryRun = process.argv.includes("--dry-run");
   const app = new App(config, { dryRun });
   await app.preflight();

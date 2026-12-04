@@ -36,6 +36,7 @@ export interface AppConfig {
   readonly dataDir: string;
   readonly logDir: string;
   readonly logLevel: LogLevelName;
+  readonly logRetentionDays: number;
 }
 
 export type LogLevelName = "debug" | "info" | "warn" | "error";
@@ -149,6 +150,7 @@ export function loadConfig(env: Env): AppConfig {
     dataDir: read.text("DATA_DIR", "./data"),
     logDir: read.text("LOG_DIR", "./logs"),
     logLevel: read.oneOf("LOG_LEVEL", ["debug", "info", "warn", "error"], "info"),
+    logRetentionDays: read.int("LOG_RETENTION_DAYS", 7, 0, 3650),
   };
   if (read.problems.length > 0) throw new ConfigError(read.problems);
   return config;

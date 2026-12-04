@@ -30,6 +30,7 @@ describe("loadConfig", () => {
     assert.equal(config.sync.stockFilePath, "./exchange/stocks.csv");
     assert.equal(config.statusPort, 8080);
     assert.equal(config.logLevel, "info");
+    assert.equal(config.logRetentionDays, 7);
   });
 
   it("reads overrides", () => {
@@ -43,6 +44,7 @@ describe("loadConfig", () => {
       WB_BATCH_SIZE: "500",
       STOCK_FILE_PATH: "/exchange/stocks.csv",
       LOG_LEVEL: "debug",
+      LOG_RETENTION_DAYS: "0",
     });
     assert.equal(config.sync.stalePolicy, "skip");
     assert.equal(config.sync.fallbackAmount, 2);
@@ -52,6 +54,7 @@ describe("loadConfig", () => {
     assert.equal(config.wb.batchSize, 500);
     assert.equal(config.sync.stockFilePath, "/exchange/stocks.csv");
     assert.equal(config.logLevel, "debug");
+    assert.equal(config.logRetentionDays, 0);
   });
 
   it("collects every problem at once", () => {

@@ -1,10 +1,12 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { LogLevelName } from "../config/config.ts";
 
 const LEVELS: Readonly<Record<LogLevelName, number>> = { debug: 10, info: 20, warn: 30, error: 40 };
 const SECRET_KEYS = new Set(["authorization", "token", "wb_token", "cookie", "set-cookie"]);
 const MASK = "***";
+const DAY_MS = 86_400_000;
+const LOG_FILE = /^service-(\d{4}-\d{2}-\d{2})\.log$/;
 
 export type LogFields = Readonly<Record<string, unknown>>;
 
@@ -20,17 +22,39 @@ export class ConsoleSink implements LogSink {
 
 export class DailyFileSink implements LogSink {
   readonly #dir: string;
+  readonly #retentionDays: number;
   readonly #now: () => Date;
+  #day = "";
 
-  constructor(dir: string, now: () => Date = () => new Date()) {
+  constructor(dir: string, retentionDays: number, now: () => Date = () => new Date()) {
     this.#dir = dir;
+    this.#retentionDays = retentionDays;
     this.#now = now;
     mkdirSync(dir, { recursive: true });
   }
 
   write(line: string): void {
-    const day = this.#now().toISOString().slice(0, 10);
+    const now = this.#now();
+    const day = now.toISOString().slice(0, 10);
+    if (day !== this.#day) {
+      this.#day = day;
+      this.#prune(now);
+    }
     appendFileSync(join(this.#dir, `service-${day}.log`), `${line}\n`);
+  }
+
+  #prune(now: Date): void {
+    if (this.#retentionDays === 0) return;
+    const oldestKept = new Date(now.getTime() - (this.#retentionDays - 1) * DAY_MS).toISOString().slice(0, 10);
+    for (const file of readdirSync(this.#dir)) {
+      const day = LOG_FILE.exec(file)?.[1];
+      if (day === undefined || day >= oldestKept) continue;
+      try {
+        rmSync(join(this.#dir, file), { force: true });
+      } catch (error) {
+        process.stderr.write(`Cannot remove old log ${file}: ${String(error)}\n`);
+      }
+    }
   }
 }
 
