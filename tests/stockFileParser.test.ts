@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { parseStockFile } from "../src/stockFile/stockFileParser.ts";
+
+import { parseStockFile } from "~/stockFile";
 
 describe("parseStockFile", () => {
   it("skips the header, BOM and blank lines", () => {
@@ -19,7 +20,14 @@ describe("parseStockFile", () => {
   });
 
   it("reports invalid amounts instead of guessing", () => {
-    const content = ["h;h", "2000000000001;", "2000000000002;-1", "2000000000003;н/д", "2000000000004;12,5", "2000000000005;7"].join("\n");
+    const content = [
+      "h;h",
+      "2000000000001;",
+      "2000000000002;-1",
+      "2000000000003;н/д",
+      "2000000000004;12,5",
+      "2000000000005;7",
+    ].join("\n");
     const parsed = parseStockFile(content, "reject");
     assert.deepEqual(
       parsed.issues.map((issue) => [issue.line, issue.reason]),
@@ -30,7 +38,10 @@ describe("parseStockFile", () => {
         [5, "invalid_amount"],
       ],
     );
-    assert.deepEqual(parsed.records.map((record) => record.barcode), ["2000000000005"]);
+    assert.deepEqual(
+      parsed.records.map((record) => record.barcode),
+      ["2000000000005"],
+    );
   });
 
   it("reports malformed lines and barcodes", () => {
@@ -49,8 +60,13 @@ describe("parseStockFile", () => {
 
   it("rejects conflicting duplicates by default", () => {
     const parsed = parseStockFile("h;h\n2000000000001;145\n2000000000001;185\n2000000000002;1", "reject");
-    assert.deepEqual(parsed.records.map((record) => record.barcode), ["2000000000002"]);
-    assert.deepEqual(parsed.issues, [{ line: 3, barcode: "2000000000001", raw: "2000000000001;185", reason: "duplicate_conflict" }]);
+    assert.deepEqual(
+      parsed.records.map((record) => record.barcode),
+      ["2000000000002"],
+    );
+    assert.deepEqual(parsed.issues, [
+      { line: 3, barcode: "2000000000001", raw: "2000000000001;185", reason: "duplicate_conflict" },
+    ]);
   });
 
   it("can take the last value of a conflicting duplicate", () => {

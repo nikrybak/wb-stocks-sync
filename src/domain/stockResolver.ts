@@ -1,5 +1,6 @@
-import type { SharedSizePolicy } from "../config/config.ts";
-import type { RowIssue, StockRecord, StockUpdate } from "./types.ts";
+import type { SharedSizePolicy } from "~/config";
+
+import type { RowIssue, StockRecord, StockUpdate } from ".";
 
 export interface CatalogLookup {
   chrtIdOf(barcode: string): number | undefined;

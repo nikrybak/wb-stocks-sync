@@ -1,6 +1,5 @@
-import type { FailedUpdate, RowIssue, SyncReport } from "../domain/types.ts";
-import type { GateState } from "../wb/apiGate.ts";
-import type { HoldReason } from "../wb/retryPolicy.ts";
+import type { FailedUpdate, RowIssue, SyncReport } from "~/domain";
+import type { GateState, HoldReason } from "~/wb";
 
 const ISSUE_LABELS: Readonly<Record<RowIssue["reason"], string>> = {
   malformed_line: "Битая строка",
@@ -68,7 +67,9 @@ ${renderHistory(history)}
 
 function renderLast(report: SyncReport): string {
   const alarm = report.error === null ? "" : `<p class="alarm">${escapeHtml(report.error)}</p>`;
-  const dryRun = report.dryRun ? `<p class="alarm">Пробный проход: в WB ничего не отправлено, к отправке ${report.sent}</p>` : "";
+  const dryRun = report.dryRun
+    ? `<p class="alarm">Пробный проход: в WB ничего не отправлено, к отправке ${report.sent}</p>`
+    : "";
   return `${alarm}${dryRun}
 <div class="cards">
 ${card("Последний проход", formatTime(report.finishedAt))}
@@ -131,7 +132,10 @@ function formatTime(iso: string | null): string {
 function renderLimits(limits: readonly GateState[]): string {
   if (limits.length === 0) return "<p>Нет данных</p>";
   const rows = limits.map((gate) => {
-    const hold = gate.heldUntil === null || gate.holdReason === null ? "свободно" : `<span class="alarm">до ${formatTime(gate.heldUntil)}: ${HOLD_LABELS[gate.holdReason]}</span>`;
+    const hold =
+      gate.heldUntil === null || gate.holdReason === null
+        ? "свободно"
+        : `<span class="alarm">до ${formatTime(gate.heldUntil)}: ${HOLD_LABELS[gate.holdReason]}</span>`;
     return `<tr><td>${escapeHtml(gate.name)}</td><td>${hold}</td><td>${gate.queued}</td><td>${gate.busy ? "да" : "нет"}</td><td>${gate.requests}</td><td>${gate.holds.rate_limited}</td><td>${gate.holds.quota_exhausted}</td><td>${gate.holds.server_error + gate.holds.network_error}</td><td>${gate.intervalMs}</td></tr>`;
   });
   return `<table><tr><th>API</th><th>Состояние</th><th>В очереди</th><th>Запрос в работе</th><th>Запросов</th><th>429</th><th>Квота</th><th>Сбои</th><th>Интервал, мс</th></tr>${rows.join("")}</table>`;

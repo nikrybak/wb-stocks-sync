@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { ApiGate } from "../src/wb/apiGate.ts";
-import { WbApiError, WbHttpClient } from "../src/wb/wbHttpClient.ts";
-import { captureLogs, FakeClock, FakeWb, reply } from "./support/fakes.ts";
-import type { MemorySink } from "../src/logger/logger.ts";
+
+import type { MemorySink } from "~/logger";
+import { ApiGate, WbApiError, WbHttpClient } from "~/wb";
+
+import { captureLogs, FakeClock, FakeWb, reply } from ".";
 
 const TOKEN = "secret-token";
 
@@ -53,7 +54,12 @@ describe("WbHttpClient", () => {
   });
 
   it("waits as told by X-Ratelimit-Retry on 429 and retries", async () => {
-    const wb = new FakeWb().on("GET", "/x", reply(429, { title: "too many" }, { "X-Ratelimit-Retry": "2" }), reply(200, []));
+    const wb = new FakeWb().on(
+      "GET",
+      "/x",
+      reply(429, { title: "too many" }, { "X-Ratelimit-Retry": "2" }),
+      reply(200, []),
+    );
     const result = await client(wb, clock).get("/x");
     assert.equal(result.status, 200);
     assert.equal(wb.requests.length, 2);
@@ -70,13 +76,21 @@ describe("WbHttpClient", () => {
   });
 
   it("gives up on a block longer than the wait budget", async () => {
-    const wb = new FakeWb().always("GET", "/x", reply(429, { title: "too many requests" }, { "X-Ratelimit-Retry": "61" }));
+    const wb = new FakeWb().always(
+      "GET",
+      "/x",
+      reply(429, { title: "too many requests" }, { "X-Ratelimit-Retry": "61" }),
+    );
     await assert.rejects(client(wb, clock).get("/x"), { status: 429, code: "HTTP_429" });
     assert.equal(wb.requests.length, 1);
   });
 
   it("waits for the quota reset before the next request", async () => {
-    const wb = new FakeWb().always("GET", "/x", reply(200, [], { "X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "3" }));
+    const wb = new FakeWb().always(
+      "GET",
+      "/x",
+      reply(200, [], { "X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "3" }),
+    );
     const http = client(wb, clock);
     await http.get("/x");
     await http.get("/x");
@@ -103,7 +117,11 @@ describe("WbHttpClient", () => {
   });
 
   it("does not retry client errors", async () => {
-    const wb = new FakeWb().always("PUT", "/x", reply(400, { code: "IncorrectRequestBody", message: "Incorrect required body" }));
+    const wb = new FakeWb().always(
+      "PUT",
+      "/x",
+      reply(400, { code: "IncorrectRequestBody", message: "Incorrect required body" }),
+    );
     await assert.rejects(client(wb, clock).put("/x", {}), (error: unknown) => {
       assert.ok(error instanceof WbApiError);
       assert.equal(error.code, "IncorrectRequestBody");
@@ -113,7 +131,11 @@ describe("WbHttpClient", () => {
   });
 
   it("names errors without a code by status", async () => {
-    const wb = new FakeWb().always("GET", "/x", reply(401, { title: "unauthorized", detail: "token problem", code: "" }));
+    const wb = new FakeWb().always(
+      "GET",
+      "/x",
+      reply(401, { title: "unauthorized", detail: "token problem", code: "" }),
+    );
     await assert.rejects(client(wb, clock).get("/x"), { code: "HTTP_401", message: "token problem" });
   });
 

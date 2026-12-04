@@ -1,5 +1,6 @@
-import { type Clock, systemClock } from "../shared/clock.ts";
-import { HOLD_REASONS, type HoldReason } from "./retryPolicy.ts";
+import { systemClock, type Clock } from "~/shared";
+
+import { HOLD_REASONS, type HoldReason } from ".";
 
 export type Release = () => void;
 
@@ -44,8 +45,8 @@ export class ApiGate {
     this.#queued--;
     this.#busy = true;
     this.#requests++;
-    this.#nextSlot = this.#clock.now() + this.#intervalMs;
     return () => {
+      this.#nextSlot = Math.max(this.#nextSlot, this.#clock.now() + this.#intervalMs);
       this.#busy = false;
       unlock();
     };

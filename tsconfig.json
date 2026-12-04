@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
     "target": "es2024",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "lib": ["es2024"],
     "types": ["node"],
     "strict": true,
@@ -17,7 +17,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "isolatedModules": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "~/*": ["./src/*"]
+    }
   },
   "include": ["src", "tests"]
 }

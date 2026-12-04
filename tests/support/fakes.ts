@@ -1,9 +1,8 @@
-import type { StockFileSnapshot, SyncReport } from "../../src/domain/types.ts";
-import { Logger, MemorySink } from "../../src/logger/logger.ts";
-import type { StockFileRepository } from "../../src/repositories/stockFileRepository.ts";
-import type { SyncReportRepository } from "../../src/repositories/syncReportRepository.ts";
-import type { Clock } from "../../src/shared/clock.ts";
-import type { FetchFn } from "../../src/wb/wbHttpClient.ts";
+import type { StockFileSnapshot, SyncReport } from "~/domain";
+import { Logger, MemorySink } from "~/logger";
+import type { StockFileRepository, SyncReportRepository } from "~/repositories";
+import type { Clock } from "~/shared";
+import type { FetchFn } from "~/wb";
 
 export class FakeClock implements Clock {
   current: number;
@@ -64,7 +63,8 @@ export class FakeWb {
     if (handler === undefined) return new Response(JSON.stringify({ title: "not found" }), { status: 404 });
     const reply = handler(request);
     if (reply instanceof Error) throw reply;
-    const body = reply.body === undefined ? null : typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);
+    const body =
+      reply.body === undefined ? null : typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);
     return new Response(body, { status: reply.status, headers: reply.headers ?? {} });
   };
 

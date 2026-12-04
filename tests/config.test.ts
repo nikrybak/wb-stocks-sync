@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ConfigError, loadConfig } from "../src/config/config.ts";
+
+import { ConfigError, loadConfig } from "~/config";
 
 const base = {
   WB_TOKEN: "token",
@@ -17,7 +18,7 @@ describe("loadConfig", () => {
     assert.equal(config.wb.warehouseId, 100002);
     assert.equal(config.wb.batchSize, 1000);
     assert.equal(config.wb.contentIntervalMs, 600);
-    assert.equal(config.wb.marketplaceIntervalMs, 1250);
+    assert.equal(config.wb.marketplaceIntervalMs, 1000);
     assert.equal(config.wb.commonIntervalMs, 1000);
     assert.equal(config.wb.rateLimitMaxWaitMs, 600_000);
     assert.equal(config.sync.catalogFullReloadMs, 86_400_000);

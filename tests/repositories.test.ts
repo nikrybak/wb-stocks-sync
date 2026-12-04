@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import type { SyncReport } from "../src/domain/types.ts";
-import { FsStockFileRepository } from "../src/repositories/stockFileRepository.ts";
-import { FileSyncReportRepository } from "../src/repositories/syncReportRepository.ts";
+
+import type { SyncReport } from "~/domain";
+import { FileSyncReportRepository, FsStockFileRepository } from "~/repositories";
 
 const dir = mkdtempSync(join(tmpdir(), "wb-repo-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -41,7 +41,10 @@ describe("FileSyncReportRepository", () => {
     await repository.save(sample(1));
     await repository.save(sample(2));
     await repository.save(sample(3));
-    assert.deepEqual((await repository.history()).map((report) => report.startedAt), ["3", "2"]);
+    assert.deepEqual(
+      (await repository.history()).map((report) => report.startedAt),
+      ["3", "2"],
+    );
   });
 
   it("rethrows unreadable history", async () => {

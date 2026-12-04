@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import type { SyncReport } from "../src/domain/types.ts";
-import { escapeHtml, renderStatusPage } from "../src/http/statusPage.ts";
-import { StatusServer } from "../src/http/statusServer.ts";
-import { captureLogs, MemoryReports } from "./support/fakes.ts";
+
+import type { SyncReport } from "~/domain";
+import { escapeHtml, renderStatusPage, StatusServer } from "~/http";
+
+import { captureLogs, MemoryReports } from ".";
 
 const report: SyncReport = {
   startedAt: "2026-12-05T10:00:00.000Z",
@@ -12,7 +13,13 @@ const report: SyncReport = {
   mode: "file",
   dryRun: false,
   warehouseId: 100002,
-  source: { path: "./exchange/stocks.csv", modifiedAt: "2026-12-05T09:59:00.000Z", ageMs: 60_000, missing: false, stale: false },
+  source: {
+    path: "./exchange/stocks.csv",
+    modifiedAt: "2026-12-05T09:59:00.000Z",
+    ageMs: 60_000,
+    missing: false,
+    stale: false,
+  },
   rows: 3038,
   sent: 2900,
   unchanged: 0,
@@ -26,7 +33,10 @@ const report: SyncReport = {
 
 describe("renderStatusPage", () => {
   it("shows the last run, failures, file problems and history", () => {
-    const html = renderStatusPage([report, { ...report, status: "skipped", mode: "none", error: "Stock file not found", failed: [], issues: [] }]);
+    const html = renderStatusPage([
+      report,
+      { ...report, status: "skipped", mode: "none", error: "Stock file not found", failed: [], issues: [] },
+    ]);
     assert.match(html, /Обновлено товаров<b>2899 из 2900<\/b>/);
     assert.match(html, /Частично/);
     assert.match(html, /Без изменений<b>0<\/b>/);
@@ -40,7 +50,14 @@ describe("renderStatusPage", () => {
 
   it("shows an alarm and empty sections", () => {
     const html = renderStatusPage([
-      { ...report, status: "skipped", error: "Stock file not found", failed: [], issues: [], source: { ...report.source, missing: true, modifiedAt: null } },
+      {
+        ...report,
+        status: "skipped",
+        error: "Stock file not found",
+        failed: [],
+        issues: [],
+        source: { ...report.source, missing: true, modifiedAt: null },
+      },
     ]);
     assert.match(html, /class="alarm">Stock file not found/);
     assert.match(html, /нет файла/);
@@ -52,17 +69,41 @@ describe("renderStatusPage", () => {
     const html = renderStatusPage(
       [report],
       [
-        { name: "marketplace", intervalMs: 1250, queued: 3, busy: true, requests: 9, heldUntil: "2026-12-05T10:01:00.000Z", holdReason: "rate_limited", holds },
-        { name: "content", intervalMs: 600, queued: 0, busy: false, requests: 4, heldUntil: null, holdReason: null, holds },
+        {
+          name: "marketplace",
+          intervalMs: 1250,
+          queued: 3,
+          busy: true,
+          requests: 9,
+          heldUntil: "2026-12-05T10:01:00.000Z",
+          holdReason: "rate_limited",
+          holds,
+        },
+        {
+          name: "content",
+          intervalMs: 600,
+          queued: 0,
+          busy: false,
+          requests: 4,
+          heldUntil: null,
+          holdReason: null,
+          holds,
+        },
       ],
     );
-    assert.match(html, /<td>marketplace<\/td><td><span class="alarm">до 05\.12\.2026, 13:01:00: 429, штраф WB<\/span><\/td><td>3<\/td><td>да<\/td><td>9<\/td><td>1<\/td><td>2<\/td><td>2<\/td><td>1250<\/td>/);
+    assert.match(
+      html,
+      /<td>marketplace<\/td><td><span class="alarm">до 05\.12\.2026, 13:01:00: 429, штраф WB<\/span><\/td><td>3<\/td><td>да<\/td><td>9<\/td><td>1<\/td><td>2<\/td><td>2<\/td><td>1250<\/td>/,
+    );
     assert.match(html, /<td>content<\/td><td>свободно<\/td><td>0<\/td><td>нет<\/td>/);
     assert.match(renderStatusPage([report]), /Лимиты WB<\/h2>\n<p>Нет данных<\/p>/);
   });
 
   it("marks a dry run", () => {
-    assert.match(renderStatusPage([{ ...report, dryRun: true, status: "skipped" }]), /Пробный проход: в WB ничего не отправлено, к отправке 2900/);
+    assert.match(
+      renderStatusPage([{ ...report, dryRun: true, status: "skipped" }]),
+      /Пробный проход: в WB ничего не отправлено, к отправке 2900/,
+    );
   });
 
   it("handles an empty history", () => {

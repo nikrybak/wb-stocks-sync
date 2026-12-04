@@ -1,7 +1,13 @@
-import type { StockUpdate } from "../domain/types.ts";
-import type { WarehouseDto } from "./dto.ts";
-import { type StockItemError, toStockItemErrors, toUpdateStocksRequest } from "./mappers.ts";
-import { WbApiError, type WbHttpClient } from "./wbHttpClient.ts";
+import type { StockUpdate } from "~/domain";
+
+import {
+  toStockItemErrors,
+  toUpdateStocksRequest,
+  WbApiError,
+  type StockItemError,
+  type WarehouseDto,
+  type WbHttpClient,
+} from ".";
 
 const CONFLICT = 409;
 

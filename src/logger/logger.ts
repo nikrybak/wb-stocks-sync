@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { LogLevelName } from "../config/config.ts";
+
+import type { LogLevelName } from "~/config";
 
 const LEVELS: Readonly<Record<LogLevelName, number>> = { debug: 10, info: 20, warn: 30, error: 40 };
 const SECRET_KEYS = new Set(["authorization", "token", "wb_token", "cookie", "set-cookie"]);
@@ -91,7 +92,11 @@ export class Logger {
     this.#now = now;
   }
 
-  static configure(sinks: readonly LogSink[], level: LogLevelName = "info", now: () => Date = () => new Date()): Logger {
+  static configure(
+    sinks: readonly LogSink[],
+    level: LogLevelName = "info",
+    now: () => Date = () => new Date(),
+  ): Logger {
     Logger.#instance = new Logger(sinks, level, now);
     return Logger.#instance;
   }

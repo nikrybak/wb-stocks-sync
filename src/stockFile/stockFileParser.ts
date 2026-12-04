@@ -1,5 +1,5 @@
-import type { DuplicatePolicy } from "../config/config.ts";
-import type { ParsedStockFile, RowIssue, StockRecord } from "../domain/types.ts";
+import type { DuplicatePolicy } from "~/config";
+import type { ParsedStockFile, RowIssue, StockRecord } from "~/domain";
 
 const SEPARATOR = ";";
 const BARCODE = /^\d{6,32}$/;

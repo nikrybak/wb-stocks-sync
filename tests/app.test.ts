@@ -3,9 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, it } from "node:test";
-import { App } from "../src/app.ts";
-import { loadConfig } from "../src/config/config.ts";
-import { captureLogs, card, FakeClock, FakeWb, reply } from "./support/fakes.ts";
+
+import { App } from "~/app";
+import { loadConfig } from "~/config";
+
+import { captureLogs, card, FakeClock, FakeWb, reply } from ".";
 
 const dir = mkdtempSync(join(tmpdir(), "wb-app-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -26,8 +28,19 @@ function config(stockFilePath: string) {
 function wb() {
   return new FakeWb()
     .on("GET", "/api/v1/seller-info", reply(200, { name: "ИП Тестовый", sid: "s" }))
-    .on("GET", "/api/v3/warehouses", reply(200, [{ id: 100001, name: "Склад 2" }, { id: 100002, name: "Основной склад" }]))
-    .on("POST", "/content/v2/get/cards/list", reply(200, { cards: [card(1, [[10, ["2000000000017"]]])], cursor: { total: 1 } }))
+    .on(
+      "GET",
+      "/api/v3/warehouses",
+      reply(200, [
+        { id: 100001, name: "Склад 2" },
+        { id: 100002, name: "Основной склад" },
+      ]),
+    )
+    .on(
+      "POST",
+      "/content/v2/get/cards/list",
+      reply(200, { cards: [card(1, [[10, ["2000000000017"]]])], cursor: { total: 1 } }),
+    )
     .on("PUT", "/api/v3/stocks/100002", reply(204));
 }
 
@@ -50,15 +63,21 @@ describe("App", () => {
       app.limits().map((gate) => [gate.name, gate.intervalMs, gate.requests]),
       [
         ["content", 600, 1],
-        ["marketplace", 1250, 2],
+        ["marketplace", 1000, 2],
         ["common", 1000, 1],
       ],
     );
   });
 
   it("fails preflight with the list of warehouses when the id is wrong", async () => {
-    const app = new App({ ...config("x"), wb: { ...config("x").wb, warehouseId: 1 } }, { fetchFn: wb().fetch, clock: new FakeClock() });
-    await assert.rejects(app.preflight(), /Warehouse 1 not found\. Available: 100001 \(Склад 2\), 100002 \(Основной склад\)/);
+    const app = new App(
+      { ...config("x"), wb: { ...config("x").wb, warehouseId: 1 } },
+      { fetchFn: wb().fetch, clock: new FakeClock() },
+    );
+    await assert.rejects(
+      app.preflight(),
+      /Warehouse 1 not found\. Available: 100001 \(Склад 2\), 100002 \(Основной склад\)/,
+    );
   });
 
   it("starts the schedule and the file watcher and stops cleanly", async () => {
@@ -75,7 +94,10 @@ describe("App", () => {
 
   it("does not watch the file when disabled", async () => {
     const base = config("x");
-    const app = new App({ ...base, sync: { ...base.sync, watchFile: false } }, { fetchFn: wb().fetch, clock: new FakeClock() });
+    const app = new App(
+      { ...base, sync: { ...base.sync, watchFile: false } },
+      { fetchFn: wb().fetch, clock: new FakeClock() },
+    );
     app.start();
     await app.stop();
   });

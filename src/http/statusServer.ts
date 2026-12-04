@@ -1,9 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Logger } from "../logger/logger.ts";
-import type { SyncReportRepository } from "../repositories/syncReportRepository.ts";
-import type { GateState } from "../wb/apiGate.ts";
-import { renderStatusPage } from "./statusPage.ts";
+
+import { Logger } from "~/logger";
+import type { SyncReportRepository } from "~/repositories";
+import type { GateState } from "~/wb";
+
+import { renderStatusPage } from ".";
 
 export type LimitsSource = () => readonly GateState[];
 
@@ -50,7 +52,12 @@ export class StatusServer {
     if (path === "/health") return { status: 200, type: "application/json", body: '{"status":"ok"}' };
     const history = await this.#reports.history();
     const limits = this.#limits();
-    if (path === "/api/status") return { status: 200, type: "application/json", body: JSON.stringify({ last: history[0] ?? null, limits, history }) };
+    if (path === "/api/status")
+      return {
+        status: 200,
+        type: "application/json",
+        body: JSON.stringify({ last: history[0] ?? null, limits, history }),
+      };
     if (path === "/") return { status: 200, type: "text/html; charset=utf-8", body: renderStatusPage(history, limits) };
     return { status: 404, type: "text/plain; charset=utf-8", body: "Not found" };
   }

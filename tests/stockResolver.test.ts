@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fallbackUpdates, resolveUpdates } from "../src/domain/stockResolver.ts";
-import { Catalog } from "../src/services/catalogService.ts";
+
+import { fallbackUpdates, resolveUpdates } from "~/domain";
+import { Catalog } from "~/services";
 
 const catalog = new Catalog([
   { chrtId: 1, barcodes: ["A1"] },
@@ -41,7 +42,10 @@ describe("resolveUpdates", () => {
 
   it("does not touch sizes missing from the file", () => {
     const { updates } = resolveUpdates([{ barcode: "A1", amount: 1, line: 2 }], catalog, "sum");
-    assert.deepEqual(updates.map((update) => update.chrtId), [1]);
+    assert.deepEqual(
+      updates.map((update) => update.chrtId),
+      [1],
+    );
   });
 });
 

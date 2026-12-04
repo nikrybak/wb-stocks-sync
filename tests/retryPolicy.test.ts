@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AttemptOutcome, canRetry, holdAfter, spend } from "../src/wb/retryPolicy.ts";
 
-const answer = (status: number, headers: Record<string, string> = {}): AttemptOutcome => ({ kind: "response", status, headers: new Headers(headers) });
+import { canRetry, holdAfter, spend, type AttemptOutcome } from "~/wb";
+
+const answer = (status: number, headers: Record<string, string> = {}): AttemptOutcome => ({
+  kind: "response",
+  status,
+  headers: new Headers(headers),
+});
 const limits = { maxRetries: 2, rateLimitMaxWaitMs: 90_000 };
 const fresh = { failures: 0, rateLimitWaitedMs: 0 };
 
 describe("retry policy", () => {
   it("waits for 429 as long as WB says, header by header", () => {
-    assert.deepEqual(holdAfter(answer(429, { "X-Ratelimit-Retry": "60", "X-Ratelimit-Reset": "1" }), 0), { reason: "rate_limited", ms: 60_000 });
+    assert.deepEqual(holdAfter(answer(429, { "X-Ratelimit-Retry": "60", "X-Ratelimit-Reset": "1" }), 0), {
+      reason: "rate_limited",
+      ms: 60_000,
+    });
     assert.deepEqual(holdAfter(answer(429, { "Retry-After": "2" }), 0), { reason: "rate_limited", ms: 2000 });
     assert.deepEqual(holdAfter(answer(429, { "X-Ratelimit-Reset": "3" }), 0), { reason: "rate_limited", ms: 3000 });
     assert.deepEqual(holdAfter(answer(429, { "X-Ratelimit-Retry": "soon" }), 1), { reason: "rate_limited", ms: 2000 });
@@ -21,7 +29,10 @@ describe("retry policy", () => {
   });
 
   it("waits for the reset when the quota is used up", () => {
-    assert.deepEqual(holdAfter(answer(204, { "X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "5" }), 0), { reason: "quota_exhausted", ms: 5000 });
+    assert.deepEqual(holdAfter(answer(204, { "X-Ratelimit-Remaining": "0", "X-Ratelimit-Reset": "5" }), 0), {
+      reason: "quota_exhausted",
+      ms: 5000,
+    });
     assert.equal(holdAfter(answer(204, { "X-Ratelimit-Remaining": "0" }), 0), null);
     assert.equal(holdAfter(answer(200, { "X-Ratelimit-Remaining": "4", "X-Ratelimit-Reset": "5" }), 0), null);
     assert.equal(holdAfter(answer(400), 0), null);

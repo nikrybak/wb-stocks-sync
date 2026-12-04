@@ -1,12 +1,16 @@
 import { existsSync } from "node:fs";
-import { App } from "./app.ts";
-import { ConfigError, loadConfig } from "./config/config.ts";
-import { ConsoleSink, DailyFileSink, Logger } from "./logger/logger.ts";
+
+import { App } from "~/app";
+import { ConfigError, loadConfig } from "~/config";
+import { ConsoleSink, DailyFileSink, Logger } from "~/logger";
 
 async function main(): Promise<number> {
   if (existsSync(".env")) process.loadEnvFile(".env");
   const config = loadConfig(process.env);
-  const log = Logger.configure([new ConsoleSink(), new DailyFileSink(config.logDir, config.logRetentionDays)], config.logLevel);
+  const log = Logger.configure(
+    [new ConsoleSink(), new DailyFileSink(config.logDir, config.logRetentionDays)],
+    config.logLevel,
+  );
   const dryRun = process.argv.includes("--dry-run");
   const app = new App(config, { dryRun });
   await app.preflight();

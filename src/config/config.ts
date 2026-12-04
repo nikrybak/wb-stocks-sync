@@ -134,7 +134,7 @@ export function loadConfig(env: Env): AppConfig {
       warehouseId: read.int("WB_WAREHOUSE_ID", undefined, 1),
       batchSize: read.int("WB_BATCH_SIZE", 1000, 1, 1000),
       contentIntervalMs: read.int("WB_CONTENT_INTERVAL_MS", 600, 0),
-      marketplaceIntervalMs: read.int("WB_MARKETPLACE_INTERVAL_MS", 1250, 0),
+      marketplaceIntervalMs: read.int("WB_MARKETPLACE_INTERVAL_MS", SECOND, 0),
       commonIntervalMs: read.int("WB_COMMON_INTERVAL_MS", SECOND, 0),
       rateLimitMaxWaitMs: read.int("WB_RATE_LIMIT_MAX_WAIT_MS", 10 * MINUTE, 0),
       requestTimeoutMs: read.int("WB_REQUEST_TIMEOUT_MS", 30 * SECOND, 1000),

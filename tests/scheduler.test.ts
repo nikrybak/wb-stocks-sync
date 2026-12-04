@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { Scheduler, systemTimers, type Timers } from "../src/services/scheduler.ts";
-import { captureLogs } from "./support/fakes.ts";
-import type { MemorySink } from "../src/logger/logger.ts";
+
+import type { MemorySink } from "~/logger";
+import { Scheduler, systemTimers, type Timers } from "~/services";
+
+import { captureLogs } from ".";
 
 class ManualTimers implements Timers {
   current = 0;

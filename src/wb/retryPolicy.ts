@@ -33,7 +33,8 @@ export type RetryBudget = {
 export function holdAfter(outcome: AttemptOutcome, failures: number): Hold | null {
   if (outcome.kind === "network") return { reason: "network_error", ms: backoff(failures) };
   const { status, headers } = outcome;
-  if (status === TOO_MANY_REQUESTS) return { reason: "rate_limited", ms: headerMs(headers, RETRY_HEADERS) ?? backoff(failures) };
+  if (status === TOO_MANY_REQUESTS)
+    return { reason: "rate_limited", ms: headerMs(headers, RETRY_HEADERS) ?? backoff(failures) };
   if (status >= SERVER_ERROR) return { reason: "server_error", ms: backoff(failures) };
   if (headers.get(REMAINING_HEADER) !== "0") return null;
   const ms = headerMs(headers, [RESET_HEADER]);

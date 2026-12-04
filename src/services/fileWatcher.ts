@@ -1,5 +1,6 @@
-import { type Stats, unwatchFile, watchFile } from "node:fs";
-import { Logger } from "../logger/logger.ts";
+import { unwatchFile, watchFile, type Stats } from "node:fs";
+
+import { Logger } from "~/logger";
 
 export type StatListener = (current: Stats, previous: Stats) => void;
 

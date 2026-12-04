@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { ConsoleSink, DailyFileSink, Logger, MemorySink, redact } from "../src/logger/logger.ts";
+
+import { ConsoleSink, DailyFileSink, Logger, MemorySink, redact } from "~/logger";
 
 describe("redact", () => {
   it("masks secrets at any depth and keeps the rest", () => {
@@ -76,19 +77,37 @@ describe("DailyFileSink", () => {
   it("keeps the last days of logs and removes older ones when the day changes", () => {
     const path = join(dir, "retention");
     mkdirSync(path);
-    for (const name of ["service-2026-11-30.log", "service-2026-12-01.log", "service-2026-12-02.log", "notes.txt", "service-old.log"]) {
+    for (const name of [
+      "service-2026-11-30.log",
+      "service-2026-12-01.log",
+      "service-2026-12-02.log",
+      "notes.txt",
+      "service-old.log",
+    ]) {
       writeFileSync(join(path, name), "x");
     }
     let now = new Date("2026-12-03T12:00:00Z");
     const sink = new DailyFileSink(path, 3, () => now);
     sink.write("first");
-    assert.deepEqual(files(path), ["notes.txt", "service-2026-12-01.log", "service-2026-12-02.log", "service-2026-12-03.log", "service-old.log"]);
+    assert.deepEqual(files(path), [
+      "notes.txt",
+      "service-2026-12-01.log",
+      "service-2026-12-02.log",
+      "service-2026-12-03.log",
+      "service-old.log",
+    ]);
     writeFileSync(join(path, "service-2026-11-01.log"), "x");
     sink.write("same day");
     assert.ok(files(path).includes("service-2026-11-01.log"));
     now = new Date("2026-12-04T00:00:01Z");
     sink.write("next day");
-    assert.deepEqual(files(path), ["notes.txt", "service-2026-12-02.log", "service-2026-12-03.log", "service-2026-12-04.log", "service-old.log"]);
+    assert.deepEqual(files(path), [
+      "notes.txt",
+      "service-2026-12-02.log",
+      "service-2026-12-03.log",
+      "service-2026-12-04.log",
+      "service-old.log",
+    ]);
   });
 
   it("keeps every file when retention is 0", () => {

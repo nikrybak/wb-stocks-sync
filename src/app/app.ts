@@ -1,19 +1,12 @@
 import { join } from "node:path";
-import type { AppConfig } from "./config/config.ts";
-import { StatusServer } from "./http/statusServer.ts";
-import { Logger } from "./logger/logger.ts";
-import { FsStockFileRepository } from "./repositories/stockFileRepository.ts";
-import { FileSyncReportRepository } from "./repositories/syncReportRepository.ts";
-import { CatalogService } from "./services/catalogService.ts";
-import { FileChangeWatcher } from "./services/fileWatcher.ts";
-import { Scheduler } from "./services/scheduler.ts";
-import { StockSyncService } from "./services/stockSyncService.ts";
-import { type Clock, systemClock } from "./shared/clock.ts";
-import { ApiGate, type GateState } from "./wb/apiGate.ts";
-import { WbCommonApi } from "./wb/wbCommonApi.ts";
-import { WbContentApi } from "./wb/wbContentApi.ts";
-import { type FetchFn, WbHttpClient } from "./wb/wbHttpClient.ts";
-import { WbMarketplaceApi } from "./wb/wbMarketplaceApi.ts";
+
+import type { AppConfig } from "~/config";
+import { StatusServer } from "~/http";
+import { Logger } from "~/logger";
+import { FileSyncReportRepository, FsStockFileRepository } from "~/repositories";
+import { CatalogService, FileChangeWatcher, Scheduler, StockSyncService } from "~/services";
+import { systemClock, type Clock } from "~/shared";
+import { ApiGate, WbCommonApi, WbContentApi, WbHttpClient, WbMarketplaceApi, type FetchFn, type GateState } from "~/wb";
 
 export type AppDeps = {
   readonly fetchFn?: FetchFn;
@@ -55,12 +48,21 @@ export class App {
     this.sync = new StockSyncService(
       {
         files: new FsStockFileRepository(config.sync.stockFilePath),
-        catalog: new CatalogService(new WbContentApi(client(config.wb.contentApiUrl, content)), config.sync.catalogFullReloadMs, clock),
+        catalog: new CatalogService(
+          new WbContentApi(client(config.wb.contentApiUrl, content)),
+          config.sync.catalogFullReloadMs,
+          clock,
+        ),
         writer: this.#marketplace,
         reports,
         clock,
       },
-      { ...config.sync, warehouseId: config.wb.warehouseId, batchSize: config.wb.batchSize, dryRun: deps.dryRun === true },
+      {
+        ...config.sync,
+        warehouseId: config.wb.warehouseId,
+        batchSize: config.wb.batchSize,
+        dryRun: deps.dryRun === true,
+      },
     );
     this.status = new StatusServer(reports, () => this.limits());
     this.scheduler = new Scheduler(() => this.sync.run(), config.sync.intervalMs);

@@ -1,23 +1,23 @@
-import type { SyncConfig } from "../config/config.ts";
-import { fallbackUpdates, resolveUpdates } from "../domain/stockResolver.ts";
-import type {
-  FailedUpdate,
-  RowIssue,
-  SourceState,
-  StockFileSnapshot,
-  StockUpdate,
-  SyncMode,
-  SyncReport,
-  SyncStatus,
-} from "../domain/types.ts";
-import { Logger } from "../logger/logger.ts";
-import type { StockFileRepository } from "../repositories/stockFileRepository.ts";
-import type { SyncReportRepository } from "../repositories/syncReportRepository.ts";
-import { parseStockFile } from "../stockFile/stockFileParser.ts";
-import type { StockItemError } from "../wb/mappers.ts";
-import type { Clock } from "../shared/clock.ts";
-import { WbApiError } from "../wb/wbHttpClient.ts";
-import type { CatalogService } from "./catalogService.ts";
+import type { SyncConfig } from "~/config";
+import {
+  fallbackUpdates,
+  resolveUpdates,
+  type FailedUpdate,
+  type RowIssue,
+  type SourceState,
+  type StockFileSnapshot,
+  type StockUpdate,
+  type SyncMode,
+  type SyncReport,
+  type SyncStatus,
+} from "~/domain";
+import { Logger } from "~/logger";
+import type { StockFileRepository, SyncReportRepository } from "~/repositories";
+import type { Clock } from "~/shared";
+import { parseStockFile } from "~/stockFile";
+import { WbApiError, type StockItemError } from "~/wb";
+
+import type { CatalogService } from ".";
 
 export interface StockWriter {
   updateStocks(warehouseId: number, updates: readonly StockUpdate[]): Promise<StockItemError[]>;
@@ -102,10 +102,15 @@ export class StockSyncService {
 
   async #plan(snapshot: StockFileSnapshot | null, source: SourceState): Promise<Plan> {
     if (snapshot === null || source.stale) {
-      const reason = snapshot === null ? "Stock file not found" : `Stock file is older than ${this.#options.staleAfterMs} ms`;
+      const reason =
+        snapshot === null ? "Stock file not found" : `Stock file is older than ${this.#options.staleAfterMs} ms`;
       if (this.#options.stalePolicy === "skip") return { ...emptyPlan("none"), skipReason: reason };
       const catalog = await this.#deps.catalog.get();
-      return { ...emptyPlan("fallback"), updates: fallbackUpdates(catalog, this.#options.fallbackAmount), skipReason: reason };
+      return {
+        ...emptyPlan("fallback"),
+        updates: fallbackUpdates(catalog, this.#options.fallbackAmount),
+        skipReason: reason,
+      };
     }
     const parsed = parseStockFile(snapshot.content, this.#options.duplicatePolicy);
     const catalog = await this.#deps.catalog.get();
@@ -116,7 +121,8 @@ export class StockSyncService {
 
   async #deliverChanges(updates: readonly StockUpdate[]): Promise<Delivery> {
     const startedAt = this.#deps.clock.now();
-    const fullSync = this.#lastFullSyncAt === null || startedAt - this.#lastFullSyncAt >= this.#options.fullSyncIntervalMs;
+    const fullSync =
+      this.#lastFullSyncAt === null || startedAt - this.#lastFullSyncAt >= this.#options.fullSyncIntervalMs;
     const changed = fullSync ? updates : updates.filter((update) => this.#inWb.get(update.chrtId) !== update.amount);
     const unchanged = updates.length - changed.length;
     if (this.#options.dryRun === true) return { ...NOTHING_SENT, sent: changed.length, unchanged, fullSync };
@@ -126,7 +132,11 @@ export class StockSyncService {
     let failed = await this.#deliver(sending);
     let attempts = 1;
     while (failed.length > 0 && attempts <= this.#options.resendAttempts) {
-      this.#log.warn("sync.resend_file", { attempt: attempts, failed: failed.length, delayMs: this.#options.resendDelayMs });
+      this.#log.warn("sync.resend_file", {
+        attempt: attempts,
+        failed: failed.length,
+        delayMs: this.#options.resendDelayMs,
+      });
       await this.#deps.clock.sleep(this.#options.resendDelayMs);
       sending = updates;
       failed = await this.#deliver(sending);

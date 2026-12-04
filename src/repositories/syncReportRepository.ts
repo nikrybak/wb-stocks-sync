@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { SyncReport } from "../domain/types.ts";
+
+import type { SyncReport } from "~/domain";
 
 export interface SyncReportRepository {
   save(report: SyncReport): Promise<void>;

@@ -1,4 +1,4 @@
-import { Logger } from "../logger/logger.ts";
+import { Logger } from "~/logger";
 
 export interface Timers {
   setTimeout(callback: () => void, ms: number): unknown;

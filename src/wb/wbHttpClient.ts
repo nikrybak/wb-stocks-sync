@@ -1,8 +1,16 @@
-import { Logger } from "../logger/logger.ts";
-import { type Clock, systemClock } from "../shared/clock.ts";
-import type { ApiGate } from "./apiGate.ts";
-import type { ApiErrorDto } from "./dto.ts";
-import { type AttemptOutcome, canRetry, holdAfter, type RetryBudget, type RetryLimits, spend } from "./retryPolicy.ts";
+import { Logger } from "~/logger";
+import { systemClock, type Clock } from "~/shared";
+
+import {
+  canRetry,
+  holdAfter,
+  spend,
+  type ApiErrorDto,
+  type ApiGate,
+  type AttemptOutcome,
+  type RetryBudget,
+  type RetryLimits,
+} from ".";
 
 export type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 export type HttpMethod = "GET" | "POST" | "PUT";
@@ -77,7 +85,12 @@ export class WbHttpClient {
     return this.request<T>("PUT", path, body, accept);
   }
 
-  async request<T>(method: HttpMethod, path: string, body?: unknown, accept: readonly number[] = []): Promise<HttpResult<T>> {
+  async request<T>(
+    method: HttpMethod,
+    path: string,
+    body?: unknown,
+    accept: readonly number[] = [],
+  ): Promise<HttpResult<T>> {
     const headers: Record<string, string> = { Authorization: this.#options.token, Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const spec: RequestSpec = {
@@ -110,7 +123,15 @@ export class WbHttpClient {
       const hold = holdAfter(result.outcome, failures);
       if (hold !== null) {
         const until = gate.hold(hold.reason, hold.ms);
-        this.#log.warn("wb.hold", { api: gate.name, method: spec.method, url: spec.url, attempt, reason: hold.reason, waitMs: hold.ms, until });
+        this.#log.warn("wb.hold", {
+          api: gate.name,
+          method: spec.method,
+          url: spec.url,
+          attempt,
+          reason: hold.reason,
+          waitMs: hold.ms,
+          until,
+        });
       }
       return { ...result, hold };
     } finally {

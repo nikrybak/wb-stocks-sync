@@ -1,5 +1,6 @@
-import type { StockUpdate } from "../domain/types.ts";
-import type { CardDto, StockErrorDto, UpdateStocksRequestDto } from "./dto.ts";
+import type { StockUpdate } from "~/domain";
+
+import type { CardDto, StockErrorDto, UpdateStocksRequestDto } from ".";
 
 export type CatalogSize = {
   readonly chrtId: number;

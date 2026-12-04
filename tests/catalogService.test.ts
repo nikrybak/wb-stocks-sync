@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import type { MemorySink } from "../src/logger/logger.ts";
-import { type CardSource, CatalogService } from "../src/services/catalogService.ts";
-import type { CardDto } from "../src/wb/dto.ts";
-import type { CardChanges, CardsPosition } from "../src/wb/wbContentApi.ts";
-import { captureLogs, card, FakeClock } from "./support/fakes.ts";
+
+import type { MemorySink } from "~/logger";
+import { CatalogService, type CardSource } from "~/services";
+import type { CardChanges, CardDto, CardsPosition } from "~/wb";
+
+import { captureLogs, card, FakeClock } from ".";
 
 const HOUR = 3_600_000;
 
@@ -81,7 +82,12 @@ describe("CatalogService", () => {
   it("keeps the catalog it has when WB fails and fails only without one", async () => {
     const clock = new FakeClock(0);
     const source = new ScriptedCards();
-    source.changes = [new Error("down"), { cards: [card(1, [[10, ["A"]]])], position: at(1) }, new Error("still down"), new Error("reload down")];
+    source.changes = [
+      new Error("down"),
+      { cards: [card(1, [[10, ["A"]]])], position: at(1) },
+      new Error("still down"),
+      new Error("reload down"),
+    ];
     const service = new CatalogService(source, HOUR, clock);
     await assert.rejects(service.get(), /down/);
     const loaded = await service.get();

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, type Stats, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, it } from "node:test";
-import type { MemorySink } from "../src/logger/logger.ts";
-import { FileChangeWatcher, type StatListener, type StatWatch } from "../src/services/fileWatcher.ts";
-import { captureLogs } from "./support/fakes.ts";
+
+import type { MemorySink } from "~/logger";
+import { FileChangeWatcher, type StatListener, type StatWatch } from "~/services";
+
+import { captureLogs } from ".";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -59,10 +61,10 @@ describe("FileChangeWatcher", () => {
     watcher.start();
     await wait(100);
     writeFileSync(path, "1;1");
-    for (const deadline = Date.now() + 5000; changes === 0 && Date.now() < deadline; ) await wait(20);
+    for (const deadline = Date.now() + 5000; changes === 0 && Date.now() < deadline;) await wait(20);
     assert.equal(changes, 1);
     unlinkSync(path);
-    for (const deadline = Date.now() + 5000; changes === 1 && Date.now() < deadline; ) await wait(20);
+    for (const deadline = Date.now() + 5000; changes === 1 && Date.now() < deadline;) await wait(20);
     watcher.stop();
     assert.equal(changes, 2);
   });

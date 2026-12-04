@@ -1,5 +1,11 @@
-import type { CardDto, CardsCursorDto, CardsListRequestDto, CardsListResponseDto, TrashListRequestDto } from "./dto.ts";
-import type { WbHttpClient } from "./wbHttpClient.ts";
+import type {
+  CardDto,
+  CardsCursorDto,
+  CardsListRequestDto,
+  CardsListResponseDto,
+  TrashListRequestDto,
+  WbHttpClient,
+} from ".";
 
 const CARDS_LIST = "/content/v2/get/cards/list";
 const CARDS_TRASH = "/content/v2/get/cards/trash";
@@ -29,7 +35,9 @@ export class WbContentApi {
     let last = position;
     for (let page = 0; page < MAX_PAGES; page++) {
       const cursor: CardsCursorDto = { limit: PAGE_SIZE, ...(last ?? {}) };
-      const request: CardsListRequestDto = { settings: { sort: { ascending: true }, cursor, filter: { withPhoto: ALL_CARDS } } };
+      const request: CardsListRequestDto = {
+        settings: { sort: { ascending: true }, cursor, filter: { withPhoto: ALL_CARDS } },
+      };
       const { body } = await this.#http.post<CardsListResponseDto>(CARDS_LIST, request);
       cards.push(...body.cards);
       const { updatedAt, nmID } = body.cursor;

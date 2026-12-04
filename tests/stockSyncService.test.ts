@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import type { SyncConfig } from "../src/config/config.ts";
-import type { StockUpdate } from "../src/domain/types.ts";
-import { CatalogService } from "../src/services/catalogService.ts";
-import { type StockSyncOptions, StockSyncService, type StockWriter } from "../src/services/stockSyncService.ts";
-import type { StockItemError } from "../src/wb/mappers.ts";
-import { WbApiError } from "../src/wb/wbHttpClient.ts";
-import { captureLogs, card, FakeClock, MemoryReports, MemoryStockFiles } from "./support/fakes.ts";
+
+import type { SyncConfig } from "~/config";
+import type { StockUpdate } from "~/domain";
+import { CatalogService, StockSyncService, type StockSyncOptions, type StockWriter } from "~/services";
+import { WbApiError, type StockItemError } from "~/wb";
+
+import { captureLogs, card, FakeClock, MemoryReports, MemoryStockFiles } from ".";
 
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 const MINUTE = 60_000;
@@ -27,7 +27,16 @@ const sync: SyncConfig = {
   fullSyncIntervalMs: 10 * MINUTE,
 };
 
-const cards = [card(1, [[10, ["1000001"]], [11, ["1000002"]]]), card(2, [[20, ["1000003"]], [21, ["1000004", "1000005"]]])];
+const cards = [
+  card(1, [
+    [10, ["1000001"]],
+    [11, ["1000002"]],
+  ]),
+  card(2, [
+    [20, ["1000003"]],
+    [21, ["1000004", "1000005"]],
+  ]),
+];
 
 type Answer = StockItemError[] | Error;
 
@@ -47,13 +56,27 @@ class RecordingWriter implements StockWriter {
   }
 }
 
-function setup(content: string | null, options: Partial<StockSyncOptions> = {}, writer = new RecordingWriter(), ageMs = MINUTE) {
+function setup(
+  content: string | null,
+  options: Partial<StockSyncOptions> = {},
+  writer = new RecordingWriter(),
+  ageMs = MINUTE,
+) {
   const clock = new FakeClock(NOW);
   const files = new MemoryStockFiles(content === null ? null : { content, modifiedAt: new Date(NOW - ageMs) });
   const reports = new MemoryReports();
-  const listCardsChangedSince = options.stockFilePath === "broken" ? () => Promise.reject(new Error("content api down")) : async () => ({ cards, position: null });
+  const listCardsChangedSince =
+    options.stockFilePath === "broken"
+      ? () => Promise.reject(new Error("content api down"))
+      : async () => ({ cards, position: null });
   const service = new StockSyncService(
-    { files, catalog: new CatalogService({ listCardsChangedSince, listTrashedCards: async () => [] }, MINUTE, clock), writer, reports, clock },
+    {
+      files,
+      catalog: new CatalogService({ listCardsChangedSince, listTrashedCards: async () => [] }, MINUTE, clock),
+      writer,
+      reports,
+      clock,
+    },
     { ...sync, warehouseId: 100002, batchSize: 1000, ...options },
   );
   return { service, writer, reports, clock, files };
@@ -100,7 +123,10 @@ describe("StockSyncService", () => {
   it("splits large uploads into batches", async () => {
     const { service, writer } = setup("1000001;1\n1000002;2\n1000003;3", { batchSize: 2 });
     const report = await service.run();
-    assert.deepEqual(writer.calls.map((call) => call.updates.length), [2, 1]);
+    assert.deepEqual(
+      writer.calls.map((call) => call.updates.length),
+      [2, 1],
+    );
     assert.equal(report.updated, 3);
   });
 
@@ -108,12 +134,17 @@ describe("StockSyncService", () => {
     const writer = new RecordingWriter([{ chrtId: 11, code: "NotFound", message: "size not found" }], []);
     const { service } = setup("1000001;1\n1000002;2\n1000003;3", {}, writer);
     const report = await service.run();
-    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [
-      [10, 11, 20],
-      [10, 20],
-    ]);
+    assert.deepEqual(
+      writer.calls.map((call) => call.updates.map((update) => update.chrtId)),
+      [
+        [10, 11, 20],
+        [10, 20],
+      ],
+    );
     assert.equal(report.updated, 2);
-    assert.deepEqual(report.failed, [{ chrtId: 11, amount: 2, barcodes: ["1000002"], code: "NotFound", message: "size not found" }]);
+    assert.deepEqual(report.failed, [
+      { chrtId: 11, amount: 2, barcodes: ["1000002"], code: "NotFound", message: "size not found" },
+    ]);
     assert.equal(report.status, "partial");
   });
 
@@ -126,7 +157,10 @@ describe("StockSyncService", () => {
     const { service } = setup("1000001;1\n1000003;3", {}, writer);
     const report = await service.run();
     assert.equal(writer.calls.length, 2);
-    assert.deepEqual(report.failed.map((item) => item.code), ["E1", "E2"]);
+    assert.deepEqual(
+      report.failed.map((item) => item.code),
+      ["E1", "E2"],
+    );
     assert.equal(report.status, "failed");
   });
 
@@ -134,10 +168,13 @@ describe("StockSyncService", () => {
     const writer = new RecordingWriter(new WbApiError(503, { message: "down" }), []);
     const { service } = setup("1000001;1\n1000002;2\n1000003;3", { batchSize: 2 }, writer);
     const report = await service.run();
-    assert.deepEqual(report.failed.map((item) => [item.chrtId, item.code]), [
-      [10, "HTTP_503"],
-      [11, "HTTP_503"],
-    ]);
+    assert.deepEqual(
+      report.failed.map((item) => [item.chrtId, item.code]),
+      [
+        [10, "HTTP_503"],
+        [11, "HTTP_503"],
+      ],
+    );
     assert.equal(report.updated, 1);
     assert.equal(report.status, "partial");
   });
@@ -146,7 +183,10 @@ describe("StockSyncService", () => {
     const writer = new RecordingWriter(new TypeError("bad"));
     const { service } = setup("1000001;1", {}, writer);
     const report = await service.run();
-    assert.deepEqual(report.failed.map((item) => [item.code, item.message]), [["UnexpectedError", "bad"]]);
+    assert.deepEqual(
+      report.failed.map((item) => [item.code, item.message]),
+      [["UnexpectedError", "bad"]],
+    );
     assert.equal(report.status, "failed");
   });
 
@@ -189,11 +229,14 @@ describe("StockSyncService", () => {
     const writer = new RecordingWriter(new WbApiError(503, null), new WbApiError(503, null), []);
     const { service } = setup("1000001;1\n1000003;3", { resendAttempts: 3 }, writer);
     const report = await service.run();
-    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [
-      [10, 20],
-      [10, 20],
-      [10, 20],
-    ]);
+    assert.deepEqual(
+      writer.calls.map((call) => call.updates.map((update) => update.chrtId)),
+      [
+        [10, 20],
+        [10, 20],
+        [10, 20],
+      ],
+    );
     assert.equal(report.attempts, 3);
     assert.equal(report.status, "ok");
     assert.deepEqual(report.failed, []);
@@ -236,14 +279,20 @@ describe("StockSyncService", () => {
     const second = await service.run();
     clock.current += MINUTE;
     const third = await service.run();
-    assert.deepEqual(writer.calls.map((call) => call.updates.map(({ chrtId, amount }) => [chrtId, amount])), [
+    assert.deepEqual(
+      writer.calls.map((call) => call.updates.map(({ chrtId, amount }) => [chrtId, amount])),
       [
-        [10, 1],
-        [20, 3],
+        [
+          [10, 1],
+          [20, 3],
+        ],
+        [[20, 4]],
       ],
-      [[20, 4]],
-    ]);
-    assert.deepEqual([second.sent, second.unchanged, second.updated, second.fullSync, second.status], [1, 1, 1, false, "ok"]);
+    );
+    assert.deepEqual(
+      [second.sent, second.unchanged, second.updated, second.fullSync, second.status],
+      [1, 1, 1, false, "ok"],
+    );
     assert.deepEqual([third.sent, third.unchanged, third.updated, third.status], [0, 2, 0, "ok"]);
   });
 
@@ -263,7 +312,10 @@ describe("StockSyncService", () => {
     await service.run();
     clock.current += MINUTE;
     await service.run();
-    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [[10, 20], [10], [20]]);
+    assert.deepEqual(
+      writer.calls.map((call) => call.updates.map((update) => update.chrtId)),
+      [[10, 20], [10], [20]],
+    );
   });
 
   it("resends the whole file when the changed part fails", async () => {
@@ -273,8 +325,14 @@ describe("StockSyncService", () => {
     files.snapshot = { content: "1000001;1\n1000003;4", modifiedAt: new Date(NOW) };
     clock.current += MINUTE;
     const report = await service.run();
-    assert.deepEqual(writer.calls.map((call) => call.updates.map((update) => update.chrtId)), [[10, 20], [20], [10, 20]]);
-    assert.deepEqual([report.sent, report.unchanged, report.updated, report.attempts, report.fullSync], [2, 0, 2, 2, true]);
+    assert.deepEqual(
+      writer.calls.map((call) => call.updates.map((update) => update.chrtId)),
+      [[10, 20], [20], [10, 20]],
+    );
+    assert.deepEqual(
+      [report.sent, report.unchanged, report.updated, report.attempts, report.fullSync],
+      [2, 0, 2, 2, true],
+    );
   });
 
   it("plans without sending in dry run", async () => {
@@ -300,7 +358,11 @@ describe("StockSyncService", () => {
     const service = new StockSyncService(
       {
         files: { path: "x", read: () => Promise.reject("disk") },
-        catalog: new CatalogService({ listCardsChangedSince: async () => ({ cards: [], position: null }), listTrashedCards: async () => [] }, 0, clock),
+        catalog: new CatalogService(
+          { listCardsChangedSince: async () => ({ cards: [], position: null }), listTrashedCards: async () => [] },
+          0,
+          clock,
+        ),
         writer: new RecordingWriter(),
         reports: new MemoryReports(),
         clock,

@@ -1,4 +1,4 @@
-import type { WbHttpClient } from "./wbHttpClient.ts";
+import type { WbHttpClient } from ".";
 
 export type SellerInfoDto = {
   readonly name: string;

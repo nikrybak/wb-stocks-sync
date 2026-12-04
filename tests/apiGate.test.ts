@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { systemClock } from "../src/shared/clock.ts";
-import { ApiGate } from "../src/wb/apiGate.ts";
-import { FakeClock } from "./support/fakes.ts";
+
+import { systemClock } from "~/shared";
+import { ApiGate } from "~/wb";
+
+import { FakeClock } from ".";
 
 describe("ApiGate", () => {
   it("spaces requests by the interval", async () => {

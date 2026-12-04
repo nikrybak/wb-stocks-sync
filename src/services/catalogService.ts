@@ -1,8 +1,6 @@
-import { Logger } from "../logger/logger.ts";
-import type { Clock } from "../shared/clock.ts";
-import type { CardDto } from "../wb/dto.ts";
-import { type CatalogSize, toCatalogSizes } from "../wb/mappers.ts";
-import type { CardChanges, CardsPosition } from "../wb/wbContentApi.ts";
+import { Logger } from "~/logger";
+import type { Clock } from "~/shared";
+import { toCatalogSizes, type CardChanges, type CardDto, type CardsPosition, type CatalogSize } from "~/wb";
 
 export interface CardSource {
   listCardsChangedSince(position: CardsPosition | null): Promise<CardChanges>;
@@ -56,7 +54,8 @@ export class CatalogService {
   async get(): Promise<Catalog> {
     const current = this.#catalog;
     if (current === undefined) return this.#loadAll();
-    if (this.#clock.now() - this.#loadedAt >= this.#fullReloadMs) return this.#keepOnFailure(current, "catalog.reload_failed", () => this.#loadAll());
+    if (this.#clock.now() - this.#loadedAt >= this.#fullReloadMs)
+      return this.#keepOnFailure(current, "catalog.reload_failed", () => this.#loadAll());
     return this.#keepOnFailure(current, "catalog.changes_failed", () => this.#applyChanges(current));
   }
 
@@ -80,7 +79,12 @@ export class CatalogService {
     this.#position = changes.position;
     if (changes.cards.length === 0 && removed === 0) return current;
     const catalog = this.#rebuild();
-    this.#log.info("catalog.changed", { changed: changes.cards.length, removed, cards: this.#cards.size, sizes: catalog.size });
+    this.#log.info("catalog.changed", {
+      changed: changes.cards.length,
+      removed,
+      cards: this.#cards.size,
+      sizes: catalog.size,
+    });
     return catalog;
   }
 

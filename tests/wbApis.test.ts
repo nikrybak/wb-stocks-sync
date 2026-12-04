@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { ApiGate } from "../src/wb/apiGate.ts";
-import { WbCommonApi } from "../src/wb/wbCommonApi.ts";
-import { WbContentApi } from "../src/wb/wbContentApi.ts";
-import { WbHttpClient } from "../src/wb/wbHttpClient.ts";
-import { WbMarketplaceApi } from "../src/wb/wbMarketplaceApi.ts";
-import { captureLogs, card, FakeClock, FakeWb, reply } from "./support/fakes.ts";
+
+import { ApiGate, WbCommonApi, WbContentApi, WbHttpClient, WbMarketplaceApi } from "~/wb";
+
+import { captureLogs, card, FakeClock, FakeWb, reply } from ".";
 
 function http(wb: FakeWb) {
   const clock = new FakeClock();
@@ -32,7 +30,10 @@ describe("WbContentApi", () => {
       "POST",
       LIST,
       reply(200, { cards: firstPage, cursor: { updatedAt: "2026-12-01T00:00:00Z", nmID: 100, total: 100 } }),
-      reply(200, { cards: [card(101, [[2000, ["C"]]])], cursor: { updatedAt: "2026-12-02T00:00:00Z", nmID: 101, total: 1 } }),
+      reply(200, {
+        cards: [card(101, [[2000, ["C"]]])],
+        cursor: { updatedAt: "2026-12-02T00:00:00Z", nmID: 101, total: 1 },
+      }),
     );
     const changes = await new WbContentApi(http(wb)).listCardsChangedSince(null);
     assert.equal(changes.cards.length, 101);
@@ -59,8 +60,15 @@ describe("WbContentApi", () => {
   });
 
   it("reads the trash", async () => {
-    const wb = new FakeWb().on("POST", "/content/v2/get/cards/trash", reply(200, { cards: [card(5, [])], cursor: { total: 1 } }));
-    assert.deepEqual((await new WbContentApi(http(wb)).listTrashedCards()).map((item) => item.nmID), [5]);
+    const wb = new FakeWb().on(
+      "POST",
+      "/content/v2/get/cards/trash",
+      reply(200, { cards: [card(5, [])], cursor: { total: 1 } }),
+    );
+    assert.deepEqual(
+      (await new WbContentApi(http(wb)).listTrashedCards()).map((item) => item.nmID),
+      [5],
+    );
     assert.deepEqual(wb.requests[0]?.body, { settings: { cursor: { limit: 100 } } });
   });
 });
@@ -81,7 +89,11 @@ describe("WbMarketplaceApi", () => {
   });
 
   it("returns per-item errors from 409", async () => {
-    const wb = new FakeWb().on("PUT", "/api/v3/stocks/7", reply(409, [{ code: "NotFound", message: "m", data: [{ chrtId: 1 }] }]));
+    const wb = new FakeWb().on(
+      "PUT",
+      "/api/v3/stocks/7",
+      reply(409, [{ code: "NotFound", message: "m", data: [{ chrtId: 1 }] }]),
+    );
     const errors = await new WbMarketplaceApi(http(wb)).updateStocks(7, [{ chrtId: 1, amount: 2, barcodes: [] }]);
     assert.deepEqual(errors, [{ chrtId: 1, code: "NotFound", message: "m" }]);
   });

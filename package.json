@@ -8,16 +8,20 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node src/main.ts",
-    "once": "node src/main.ts --once",
-    "dry-run": "node src/main.ts --dry-run",
+    "start": "node --import ./src/aliases.ts src/main.ts",
+    "once": "node --import ./src/aliases.ts src/main.ts --once",
+    "dry-run": "node --import ./src/aliases.ts src/main.ts --dry-run",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"tests/**/*.test.ts\"",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/main.ts\" --test-coverage-lines=90 --test-coverage-branches=85 \"tests/**/*.test.ts\"",
-    "check": "npm run typecheck && npm run coverage"
+    "test": "node --import ./src/aliases.ts --test \"tests/**/*.test.ts\"",
+    "coverage": "node --import ./src/aliases.ts --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/main.ts\" --test-coverage-exclude=\"src/aliases.ts\" --test-coverage-lines=90 --test-coverage-branches=85 \"tests/**/*.test.ts\"",
+    "check": "npm run format:check && npm run typecheck && npm run coverage",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@types/node": "^24.19.4",
+    "prettier": "3.10.2",
     "typescript": "^7.0.2"
   }
 }

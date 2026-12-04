@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
-import type { StockFileSnapshot } from "../domain/types.ts";
+
+import type { StockFileSnapshot } from "~/domain";
 
 export interface StockFileRepository {
   readonly path: string;

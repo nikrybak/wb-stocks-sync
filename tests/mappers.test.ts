@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { toCatalogSizes, toStockItemErrors, toUpdateStocksRequest } from "../src/wb/mappers.ts";
+
+import { toCatalogSizes, toStockItemErrors, toUpdateStocksRequest } from "~/wb";
 
 describe("mappers", () => {
   it("flattens card sizes into catalog sizes", () => {
-    const sizes = toCatalogSizes([
-      { nmID: 1, sizes: [{ chrtID: 10, skus: ["A"] }, { chrtID: 11 }] },
-      { nmID: 2 },
-    ]);
+    const sizes = toCatalogSizes([{ nmID: 1, sizes: [{ chrtID: 10, skus: ["A"] }, { chrtID: 11 }] }, { nmID: 2 }]);
     assert.deepEqual(sizes, [
       { chrtId: 10, barcodes: ["A"] },
       { chrtId: 11, barcodes: [] },
